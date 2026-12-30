@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether Sync (裂界共鳴) — TCG &amp; WebAR Hub</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #141925;
+      --border: #283247;
+      --text: #eef2f8;
+      --muted: #98a6bf;
+      --gold: #f2c94c;
+      --fire: #e0432d;
+      --wood: #2e9e5b;
+      --water: #2484c6;
+      --yin: #6b3fa0;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(224, 67, 45, 0.14), transparent 40%),
+        radial-gradient(circle at 82% 88%, rgba(107, 63, 160, 0.18), transparent 44%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 880px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      background: rgba(242, 201, 76, 0.1);
+      border: 1px solid rgba(242, 201, 76, 0.35);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.8rem, 4vw, 2.5rem);
+      letter-spacing: 0.02em;
+    }
+
+    p.lead {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      text-decoration: none;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: var(--gold);
+    }
+
+    .card.disabled {
+      opacity: 0.65;
+      pointer-events: none;
+      border-style: dashed;
+    }
+
+    .card-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 2px 8px;
+      border-radius: 4px;
+      width: fit-content;
+      color: #fff;
+    }
+
+    .card h2 {
+      margin: 4px 0 0;
+      font-size: 1.12rem;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    footer {
+      margin-top: 28px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="badge">v2.2 · HTTPS READY FOR WEBAR</div>
+      <h1>Aether Sync（裂界共鳴）</h1>
+      <p class="lead">35 Cards · 24 Transparent AR Sprites · 49 Verified AprilTag 36h11 Markers</p>
+    </header>
+
+    <section class="grid">
+      <a class="card" href="tools/art_review.html">
+        <span class="card-tag" style="background: var(--wood);">Gallery</span>
+        <h2>Art &amp; AR Sprite Review</h2>
+        <p>Inspect all 35 card artworks and 24 transparent AR unit sprites with Checkerboard, Green, and White background toggles.</p>
+      </a>
+
+      <a class="card" href="tools/print_cards.html">
+        <span class="card-tag" style="background: var(--fire);">Print · A4</span>
+        <h2>Print-Ready Card Sheets</h2>
+        <p>Exact 63×88mm Poker-size layouts (9/page) with real tag36h11 SVGs, crop marks, ink-saver mode, and symmetrical card backs.</p>
+      </a>
+
+      <a class="card" href="tools/print_playmat.html">
+        <span class="card-tag" style="background: var(--water);">Print · Mat</span>
+        <h2>AR Playmat Generator</h2>
+        <p>600×350mm playmat with 6-point tag36h11 anchors (Side A/B), 4-sheet &amp; 6-sheet tiled printing, and raw SVG export.</p>
+      </a>
+
+      <div class="card disabled">
+        <span class="card-tag" style="background: var(--yin);">Stage C · Soon</span>
+        <h2>WebAR Companion App</h2>
+        <p>HTTPS is now active for mobile camera access (<code>getUserMedia</code>). Ready to deploy Stage C real-time AprilTag AR here.</p>
+      </div>
+    </section>
+
+    <footer>
+      Aether Sync (裂界共鳴) · Deployed via Cloudflare Workers Static Assets
+    </footer>
+  </main>
+</body>
+</html>

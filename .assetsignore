@@ -1,0 +1,19 @@
+# Exclude local/dev/config files from Cloudflare Workers Static Assets
+.venv
+.git
+.gitignore
+.assetsignore
+__pycache__
+wrangler.jsonc
+README.md
+docs
+prompts
+assets/ref
+*.py
+*.pyc
+*.pyo
+*.md
+*.tmp.png
+.DS_Store
+Thumbs.db
+desktop.ini
