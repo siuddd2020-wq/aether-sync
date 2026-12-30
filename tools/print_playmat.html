@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether Sync (裂界共鳴) — AR Playmat (600×350mm)</title>
+  <style>
+    :root {
+      --bg: #0e121a;
+      --surface: #171d29;
+      --border: #2c364a;
+      --text: #eef2f8;
+      --muted: #98a6bf;
+      --accent: #f2c94c;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", -apple-system, sans-serif;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(14, 18, 26, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .title {
+      font-weight: 800;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      font-size: 0.75rem;
+      color: var(--accent);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .btn:hover { background: #232c3f; border-color: #4d6086; }
+    .btn.active { background: #2b3854; border-color: var(--accent); font-weight: 700; }
+    .btn.primary { background: #2e9e5b; border-color: #3dc272; color: #fff; font-weight: 700; }
+    .btn.export { background: #2484c6; border-color: #3ea0e6; color: #fff; font-weight: 700; }
+
+    .status {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    main {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .preview-frame {
+      width: 100%;
+      max-width: 1200px;
+      background: #07090e;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+    }
+
+    .preview-frame svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Tiled A4 Print Sheets (A4 Landscape: 297mm x 210mm) */
+    .tiles-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .a4-tile {
+      width: 297mm;
+      height: 210mm;
+      background: #ffffff;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+      position: relative;
+      overflow: hidden;
+      page-break-after: always;
+      break-after: page;
+    }
+
+    .a4-tile svg {
+      width: 297mm;
+      height: 210mm;
+      display: block;
+    }
+
+    @page {
+      size: A4 landscape;
+      margin: 0;
+    }
+
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none !important; }
+      main { padding: 0; gap: 0; }
+      .preview-frame { display: none !important; }
+      .tiles-wrap { gap: 0; }
+      .a4-tile { box-shadow: none; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="row">
+      <div class="title">
+        Aether Sync (裂界共鳴) — AR Playmat Generator
+        <span class="pill">600×350mm · 6-Point tag36h11</span>
+      </div>
+      <div class="group">
+        <button class="btn export" id="btn-export-svg">⬇ Export Raw 600×350mm SVG</button>
+        <button class="btn primary" onclick="window.print()">🖨️ Print Current A4 Tiles</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="group" id="mode-btns">
+        <button class="btn active" data-mode="singleA">Single Mat — Side A (10–15)</button>
+        <button class="btn" data-mode="singleB">Single Mat — Side B (20–25)</button>
+        <button class="btn" data-mode="dual">2-Player Head-to-Head (600×700mm)</button>
+        <button class="btn" data-mode="tile4">4-Sheet A4 Tiled Print</button>
+        <button class="btn" data-mode="tile6">6-Sheet 100% True-Scale A4 Print</button>
+      </div>
+      <div class="group" id="theme-btns">
+        <button class="btn active" data-theme="dark">Dark Fabric Print Mode</button>
+        <button class="btn" data-theme="light">Ink-Saver White Tabletop</button>
+      </div>
+    </div>
+
+    <div class="status" id="status-bar">Loading real tag36h11 SVGs (10–15, 20–25)…</div>
+  </div>
+
+  <main id="main-area"></main>
+
+  <script>
+    const TAG_IDS = [10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25];
+    const tagSvgInner = new Map(); // id -> inner <rect> elements string
+    let currentMode = 'singleA';
+    let currentTheme = 'dark';
+    let activeSideForTiles = 'A';
+
+    async function loadAllTags() {
+      try {
+        await Promise.all(TAG_IDS.map(async (id) => {
+          const res = await fetch(`../assets/tags/tag36h11_${id}.svg?t=` + Date.now());
+          if (!res.ok) throw new Error(`Missing tag ${id}`);
+          const text = await res.text();
+          const match = text.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
+          tagSvgInner.set(id, match ? match[1].trim() : '');
+        }));
+        render();
+      } catch (err) {
+        document.getElementById('status-bar').textContent =
+          'Error loading tag SVGs — run `python tools/serve.py` and open http://127.0.0.1:8000/tools/print_playmat.html';
+        console.error(err);
+      }
+    }
+
+    function placeTag(id, x, y, sizeMm) {
+      const inner = tagSvgInner.get(id) || '';
+      const scale = sizeMm / 10; // SVG coordinate space is 10x10 (1-bit white quiet zone + 8x8 marker)
+      return `
+        <g transform="translate(${x}, ${y})" data-tag-id="${id}">
+          <rect x="-1.5" y="-1.5" width="${sizeMm + 3}" height="${sizeMm + 3}" rx="1" fill="#FFFFFF" stroke="#000000" stroke-width="0.2" stroke-opacity="0.25"/>
+          <g transform="scale(${scale})">${inner}</g>
+        </g>
+      `;
+    }
+
+    function buildPlaymatContent(side, theme) {
+      const isDark = theme === 'dark';
+      const ids = side === 'A' ? [10, 11, 12, 13, 14, 15] : [20, 21, 22, 23, 24, 25];
+      const pal = isDark ? {
+        bg: '#0d1018',
+        bgGrad2: '#151b2b',
+        panel: '#141a27',
+        stroke: '#3c4b6e',
+        accent: side === 'A' ? '#e0432d' : '#6b3fa0',
+        gold: '#f2c94c',
+        cyan: '#38bdf8',
+        text: '#e8edf7',
+        muted: '#8b99b5',
+        qi: '#2e9e5b'
+      } : {
+        bg: '#ffffff',
+        bgGrad2: '#f7f9fc',
+        panel: '#f1f4f9',
+        stroke: '#4b5563',
+        accent: side === 'A' ? '#c93420' : '#582f87',
+        gold: '#b8860b',
+        cyan: '#1d6fa5',
+        text: '#111827',
+        muted: '#4b5563',
+        qi: '#1f7a44'
+      };
+
+      // Spec dimensions (600 x 350 mm):
+      // Left col: x=15..125 (w=110) | Shield top h=225 (y=12..237) | Resonance bottom h=85 (y=253..338)
+      // Center col: x=140..470 (w=330)
+      //   Top seam: y=0..12
+      //   Front row (3 Unit zones): y=12..108 (h=96), each 100x96, 15mm Qi channels at x=240..255 and x=355..370
+      //   Energy buffer: y=108..130 (h=22), +1 / +2 / +3 ticks
+      //   Back row (2 Trap + 1 Field): y=130..224 (h=94), each 80x94, 20mm gaps => x=165, 265, 365
+      //   Mid-bottom dashed separator: y=224..234 (h=10)
+      //   Bottom Energy tray: y=234..338 (330x104)
+      //   Bottom border: y=338..350
+      // Right col: x=485..585 (w=100) — 3 decks (75x96mm each, 14mm spacing): y=16, 126, 236 (x=497.5)
+
+      let g = `
+        <defs>
+          <linearGradient id="matBg-${side}-${theme}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${pal.bg}"/>
+            <stop offset="100%" stop-color="${pal.bgGrad2}"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="600" height="350" fill="url(#matBg-${side}-${theme})"/>
+        <rect x="3" y="3" width="594" height="344" rx="4" fill="none" stroke="${pal.stroke}" stroke-width="0.6" stroke-dasharray="4 2"/>
+
+        <!-- Top seam alignment centerline (0..12mm) -->
+        <line x1="140" y1="6" x2="470" y2="6" stroke="${pal.accent}" stroke-width="0.5" stroke-dasharray="6 3"/>
+        <polygon points="305,1 309,7 301,7" fill="${pal.accent}"/>
+        <text x="305" y="10.2" text-anchor="middle" font-size="3.6" font-weight="700" fill="${pal.muted}">AETHER SYNC (裂界共鳴) v2.2 · SIDE ${side} · 600×350mm</text>
+
+        <!-- LEFT COLUMN (15..125mm, w=110) -->
+        <!-- Shield Zone (5 staggered horizontal cards, h=225mm) -->
+        <rect x="15" y="12" width="110" height="225" rx="3" fill="${pal.panel}" stroke="${pal.stroke}" stroke-width="0.7"/>
+        <text x="70" y="21" text-anchor="middle" font-size="5" font-weight="800" fill="${pal.text}">護盾區 SHIELD ZONE (×5)</text>
+        ${[0, 1, 2, 3, 4].map(i => {
+          const sy = 28 + i * 32;
+          return `
+            <rect x="26" y="${sy}" width="88" height="63" rx="2.5" fill="none" stroke="${pal.gold}" stroke-width="0.55" stroke-dasharray="${i === 0 ? 'none' : '3 1.5'}" opacity="0.8"/>
+            <text x="30" y="${sy + 6}" font-size="4.2" font-weight="700" fill="${pal.gold}">SHIELD #${i + 1}</text>
+          `;
+        }).join('')}
+
+        <!-- Resonance Track 0-6 (h=85mm, y=253..338) -->
+        <rect x="15" y="253" width="110" height="85" rx="3" fill="${pal.panel}" stroke="${pal.stroke}" stroke-width="0.7"/>
+        <text x="70" y="264" text-anchor="middle" font-size="4.8" font-weight="800" fill="${pal.text}">共鳴計分軌 RESONANCE (0–6)</text>
+        <line x1="25" y1="295" x2="115" y2="295" stroke="${pal.cyan}" stroke-width="1.2" opacity="0.6"/>
+        ${[0, 1, 2, 3, 4, 5, 6].map(n => {
+          const cx = 25 + n * 15;
+          return `
+            <circle cx="${cx}" cy="295" r="5.5" fill="${pal.bg}" stroke="${n >= 4 ? pal.gold : pal.cyan}" stroke-width="0.9"/>
+            <text x="${cx}" y="297" text-anchor="middle" font-size="5.5" font-weight="800" fill="${pal.text}">${n}</text>
+          `;
+        }).join('')}
+        <text x="70" y="325" text-anchor="middle" font-size="3.6" fill="${pal.muted}">達到 6 分或擊破所有護盾直接勝利</text>
+
+        <!-- CENTER COLUMN (140..470mm, w=330) -->
+        <!-- Front Row: 3 Unit Zones (100x96mm, y=12..108, 15mm Qi channels) -->
+        ${[
+          { x: 140, label: '左翼戰靈格 · UNIT L' },
+          { x: 255, label: '中軍戰靈格 · UNIT C' },
+          { x: 370, label: '右翼戰靈格 · UNIT R' }
+        ].map(u => `
+          <rect x="${u.x}" y="12" width="100" height="96" rx="3" fill="${pal.panel}" stroke="${pal.accent}" stroke-width="0.9"/>
+          <rect x="${u.x + 18.5}" y="16" width="63" height="88" rx="2" fill="none" stroke="${pal.stroke}" stroke-width="0.45" stroke-dasharray="2.5 1.5"/>
+          <text x="${u.x + 50}" y="24" text-anchor="middle" font-size="4.4" font-weight="800" fill="${pal.text}">${u.label}</text>
+          <text x="${u.x + 50}" y="103" text-anchor="middle" font-size="3.6" fill="${pal.muted}">100 × 96 mm（直立 / 橫置）</text>
+        `).join('')}
+
+        <!-- Qi-Vein Channels (15mm wide between Unit Zones: x=240..255 and x=355..370) -->
+        ${[247.5, 362.5].map(qx => `
+          <line x1="${qx}" y1="16" x2="${qx}" y2="104" stroke="${pal.qi}" stroke-width="1" stroke-dasharray="3 2" opacity="0.85"/>
+          <text x="${qx}" y="30" text-anchor="middle" font-size="3.2" font-weight="700" fill="${pal.qi}">氣脈</text>
+          <text x="${qx}" y="94" text-anchor="middle" font-size="3.2" font-weight="700" fill="${pal.qi}">相生</text>
+        `).join('')}
+
+        <!-- Energy Injection Buffer (y=108..130, h=22mm) -->
+        <rect x="140" y="108" width="330" height="22" fill="none" stroke="${pal.stroke}" stroke-width="0.4" stroke-dasharray="2 2"/>
+        ${[190, 305, 420].map(cx => `
+          <text x="${cx}" y="114.5" text-anchor="middle" font-size="3.3" font-weight="700" fill="${pal.cyan}">+1 ATK 能量注入刻度</text>
+          <line x1="${cx - 30}" y1="118" x2="${cx + 30}" y2="118" stroke="${pal.cyan}" stroke-width="0.45" opacity="0.7"/>
+          <text x="${cx - 34}" y="119.5" text-anchor="end" font-size="3.2" fill="${pal.muted}">+1</text>
+          <line x1="${cx - 30}" y1="123" x2="${cx + 30}" y2="123" stroke="${pal.cyan}" stroke-width="0.45" opacity="0.7"/>
+          <text x="${cx - 34}" y="124.5" text-anchor="end" font-size="3.2" fill="${pal.muted}">+2</text>
+          <line x1="${cx - 30}" y1="128" x2="${cx + 30}" y2="128" stroke="${pal.cyan}" stroke-width="0.45" opacity="0.7"/>
+          <text x="${cx - 34}" y="129.5" text-anchor="end" font-size="3.2" fill="${pal.muted}">+3</text>
+        `).join('')}
+
+        <!-- Back Row: 2 Tactical/Trap Zones + 1 Field Zone (80x94mm each, 20mm gaps, y=130..224) -->
+        ${[
+          { x: 165, title: '後排戰術格 1', sub: 'TRAP / TACTICAL', isField: false },
+          { x: 265, title: '後排戰術格 2', sub: 'TRAP / TACTICAL', isField: false },
+          { x: 365, title: '領域格 FIELD', sub: '八角星領域紋', isField: true }
+        ].map(b => `
+          <rect x="${b.x}" y="130" width="80" height="94" rx="3" fill="${pal.panel}" stroke="${b.isField ? pal.gold : pal.stroke}" stroke-width="${b.isField ? '0.9' : '0.7'}"/>
+          <rect x="${b.x + 8.5}" y="133" width="63" height="88" rx="2" fill="none" stroke="${pal.stroke}" stroke-width="0.4" stroke-dasharray="2.5 1.5"/>
+          ${b.isField ? `
+            <g transform="translate(${b.x + 40}, 177)" opacity="0.35" stroke="${pal.gold}" fill="none" stroke-width="0.7">
+              <polygon points="0,-24 6,-6 24,0 6,6 0,24 -6,6 -24,0 -6,-6"/>
+              <polygon points="0,-24 6,-6 24,0 6,6 0,24 -6,6 -24,0 -6,-6" transform="rotate(45)"/>
+              <circle cx="0" cy="0" r="14"/>
+            </g>` : ''}
+          <text x="${b.x + 40}" y="143" text-anchor="middle" font-size="4.4" font-weight="800" fill="${b.isField ? pal.gold : pal.text}">${b.title}</text>
+          <text x="${b.x + 40}" y="218" text-anchor="middle" font-size="3.4" fill="${pal.muted}">${b.sub}</text>
+        `).join('')}
+
+        <!-- Mid-bottom dashed separator (y=224..234) -->
+        <line x1="140" y1="229" x2="470" y2="229" stroke="${pal.stroke}" stroke-width="0.6" stroke-dasharray="4 3"/>
+
+        <!-- Bottom Energy Zone (330x104mm, y=234..338) -->
+        <rect x="140" y="234" width="330" height="104" rx="3" fill="${pal.panel}" stroke="${pal.cyan}" stroke-width="0.8"/>
+        <text x="305" y="244" text-anchor="middle" font-size="4.8" font-weight="800" fill="${pal.cyan}">能量區 ENERGY ZONE（橫排上限 10 張 · 每張露邊 ~28mm）</text>
+        ${Array.from({ length: 10 }, (_, i) => {
+          const ex = 148 + i * 28;
+          return `
+            <line x1="${ex}" y1="248" x2="${ex}" y2="332" stroke="${pal.cyan}" stroke-width="0.35" stroke-dasharray="2 2" opacity="0.45"/>
+            <text x="${ex + 14}" y="334" text-anchor="middle" font-size="3.4" fill="${pal.muted}">${i + 1}</text>
+          `;
+        }).join('')}
+
+        <!-- RIGHT COLUMN: Deck System (x=485..585, 3 slots 75x96mm, 14mm spacing) -->
+        ${[
+          { y: 16, title: '棄牌區', sub: 'DISCARD', stroke: pal.muted },
+          { y: 126, title: '主牌組 (40)', sub: 'MAIN DECK · #500', stroke: pal.accent },
+          { y: 236, title: '能量牌組 (10)', sub: 'ENERGY DECK · #501', stroke: pal.cyan }
+        ].map(d => `
+          <rect x="497.5" y="${d.y}" width="75" height="96" rx="3" fill="${pal.panel}" stroke="${d.stroke}" stroke-width="0.85"/>
+          <rect x="503.5" y="${d.y + 4}" width="63" height="88" rx="2" fill="none" stroke="${pal.stroke}" stroke-width="0.4" stroke-dasharray="2.5 1.5"/>
+          <text x="535" y="${d.y + 46}" text-anchor="middle" font-size="5" font-weight="800" fill="${pal.text}">${d.title}</text>
+          <text x="535" y="${d.y + 54}" text-anchor="middle" font-size="3.6" fill="${pal.muted}">${d.sub}</text>
+        `).join('')}
+
+        <!-- 6-POINT APRILTAG 36h11 ARRAY -->
+        <!-- 4 Corner Anchors (24x24mm) -->
+        ${placeTag(ids[0], 4, 4, 24)}
+        ${placeTag(ids[1], 572, 4, 24)}
+        ${placeTag(ids[2], 4, 322, 24)}
+        ${placeTag(ids[3], 572, 322, 24)}
+        <!-- 2 Qi-Vein Embedded Anchors (15x15mm, centered in 15mm Qi channels at x=247.5 & x=362.5, y=60) -->
+        ${placeTag(ids[4], 240, 52.5, 15)}
+        ${placeTag(ids[5], 355, 52.5, 15)}
+      `;
+
+      return g;
+    }
+
+    function buildSingleSvg(side, theme) {
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="600mm" height="350mm" viewBox="0 0 600 350" shape-rendering="geometricPrecision">
+${buildPlaymatContent(side, theme)}
+</svg>`;
+    }
+
+    function buildDualSvg(theme) {
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="600mm" height="700mm" viewBox="0 0 600 700">
+  <g transform="translate(600, 350) rotate(180)">
+    ${buildPlaymatContent('B', theme)}
+  </g>
+  <g transform="translate(0, 350)">
+    ${buildPlaymatContent('A', theme)}
+  </g>
+  <line x1="0" y1="350" x2="600" y2="350" stroke="#f2c94c" stroke-width="1" stroke-dasharray="6 4"/>
+</svg>`;
+    }
+
+    function buildTileSvg(side, theme, cols, rows, tileCol, tileRow, trueScale) {
+      // A4 Landscape: 297mm x 210mm
+      // 6-sheet true scale (3 cols x 2 rows): each tile shows 200mm x 175mm of the 600x350mm mat at exact 1:1 mm scale!
+      // 4-sheet tiled (2 cols x 2 rows): each tile shows 300mm x 175mm scaled to 0.90x (270mm x 157.5mm) so it fits A4 landscape with 10mm glue tabs.
+      const matW = 600, matH = 350;
+      const sliceW = matW / cols;
+      const sliceH = matH / rows;
+      const scale = trueScale ? 1.0 : 0.90;
+      const drawW = sliceW * scale;
+      const drawH = sliceH * scale;
+      const marginX = (297 - drawW) / 2;
+      const marginY = (210 - drawH) / 2;
+      const clipId = `clip-${cols}-${rows}-${tileCol}-${tileRow}`;
+      const glueW = 10;
+
+      const glueRight = tileCol < cols - 1
+        ? `<rect x="${marginX + drawW}" y="${marginY}" width="${glueW}" height="${drawH}" fill="#f3f4f6" stroke="#9ca3af" stroke-width="0.4" stroke-dasharray="3 2"/>
+           <text x="${marginX + drawW + 5}" y="${marginY + drawH / 2}" text-anchor="middle" font-size="3.5" fill="#4b5563" transform="rotate(90 ${marginX + drawW + 5} ${marginY + drawH / 2})">GLUE TAB (10mm) · 黏貼區</text>` : '';
+
+      const glueBottom = tileRow < rows - 1
+        ? `<rect x="${marginX}" y="${marginY + drawH}" width="${drawW}" height="${glueW}" fill="#f3f4f6" stroke="#9ca3af" stroke-width="0.4" stroke-dasharray="3 2"/>
+           <text x="${marginX + drawW / 2}" y="${marginY + drawH + 6.5}" text-anchor="middle" font-size="3.5" fill="#4b5563">GLUE TAB (10mm) · 黏貼區</text>` : '';
+
+      // Alignment crosshairs at all 4 corners of the printable tile region
+      const corners = [
+        [marginX, marginY],
+        [marginX + drawW, marginY],
+        [marginX, marginY + drawH],
+        [marginX + drawW, marginY + drawH]
+      ].map(([cx, cy]) => `
+        <g stroke="#e0432d" stroke-width="0.35">
+          <line x1="${cx - 4}" y1="${cy}" x2="${cx + 4}" y2="${cy}"/>
+          <line x1="${cx}" y1="${cy - 4}" x2="${cx}" y2="${cy + 4}"/>
+          <circle cx="${cx}" cy="${cy}" r="1.8" fill="none"/>
+        </g>`).join('');
+
+      return `
+        <svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210">
+          <rect x="0" y="0" width="297" height="210" fill="#ffffff"/>
+          <defs>
+            <clipPath id="${clipId}">
+              <rect x="${marginX}" y="${marginY}" width="${drawW}" height="${drawH}"/>
+            </clipPath>
+          </defs>
+          ${glueRight}
+          ${glueBottom}
+          <g clip-path="url(#${clipId})">
+            <g transform="translate(${marginX - tileCol * sliceW * scale}, ${marginY - tileRow * sliceH * scale}) scale(${scale})">
+              ${buildPlaymatContent(side, theme)}
+            </g>
+          </g>
+          <rect x="${marginX}" y="${marginY}" width="${drawW}" height="${drawH}" fill="none" stroke="#111" stroke-width="0.3" stroke-dasharray="2 2"/>
+          ${corners}
+          <text x="${marginX}" y="8" font-size="3.8" font-weight="700" fill="#111">
+            Aether Sync Playmat Side ${side} · ${trueScale ? '6-Sheet 100% True-Scale (1:1 mm)' : '4-Sheet Compact (90% Scale)'} · Tile R${tileRow + 1}C${tileCol + 1} of ${rows}×${cols}
+          </text>
+          <text x="${marginX + drawW}" y="8" text-anchor="end" font-size="3.4" fill="#555">Print A4 Landscape · Scale 100% · Align red crosshairs</text>
+        </svg>
+      `;
+    }
+
+    function render() {
+      const main = document.getElementById('main-area');
+      const status = document.getElementById('status-bar');
+      main.innerHTML = '';
+
+      if (currentMode === 'singleA' || currentMode === 'singleB') {
+        activeSideForTiles = currentMode === 'singleA' ? 'A' : 'B';
+        const wrap = document.createElement('div');
+        wrap.className = 'preview-frame';
+        wrap.innerHTML = buildSingleSvg(activeSideForTiles, currentTheme);
+        main.appendChild(wrap);
+        status.textContent = `Previewing Single Playmat Side ${activeSideForTiles} (600×350mm) · Real tag36h11 IDs: ${activeSideForTiles === 'A' ? '10–15' : '20–25'}`;
+      } else if (currentMode === 'dual') {
+        const wrap = document.createElement('div');
+        wrap.className = 'preview-frame';
+        wrap.style.maxWidth = '820px';
+        wrap.innerHTML = buildDualSvg(currentTheme);
+        main.appendChild(wrap);
+        status.textContent = 'Previewing 2-Player Head-to-Head Layout (600×700mm: Side B rotated 180° + Side A)';
+      } else if (currentMode === 'tile4' || currentMode === 'tile6') {
+        const is6 = currentMode === 'tile6';
+        const cols = is6 ? 3 : 2;
+        const rows = 2;
+        const tilesWrap = document.createElement('div');
+        tilesWrap.className = 'tiles-wrap';
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const tile = document.createElement('section');
+            tile.className = 'a4-tile';
+            tile.innerHTML = buildTileSvg(activeSideForTiles, currentTheme, cols, rows, c, r, is6);
+            tilesWrap.appendChild(tile);
+          }
+        }
+        main.appendChild(tilesWrap);
+        status.textContent = is6
+          ? `6-Sheet 100% True-Scale A4 Landscape Tiles (Side ${activeSideForTiles}) — 10mm glue tabs & red alignment crosshairs. Ready to print!`
+          : `4-Sheet Compact A4 Landscape Tiles (Side ${activeSideForTiles}, 90% scale) — 10mm glue tabs & red alignment crosshairs. Ready to print!`;
+      }
+    }
+
+    document.querySelectorAll('#mode-btns .btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#mode-btns .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentMode = btn.dataset.mode;
+        render();
+      });
+    });
+
+    document.querySelectorAll('#theme-btns .btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#theme-btns .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTheme = btn.dataset.theme;
+        render();
+      });
+    });
+
+    document.getElementById('btn-export-svg').addEventListener('click', () => {
+      const side = activeSideForTiles;
+      const svgStr = buildSingleSvg(side, currentTheme);
+      const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aether_sync_playmat_side${side}_${currentTheme}_600x350mm.svg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    loadAllTags();
+  </script>
+</body>
+</html>

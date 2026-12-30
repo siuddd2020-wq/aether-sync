@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether Sync (裂界共鳴) — Art Pipeline Review Gallery</title>
+  <style>
+    :root {
+      --bg: #0c0e13;
+      --surface: #151923;
+      --surface-2: #1c2230;
+      --border: #2a3245;
+      --text: #e8ecf4;
+      --muted: #93a0b8;
+      --accent: #f2c94c;
+      --ok: #2e9e5b;
+      --ref: #f2c94c;
+      --pending: #5a667d;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.45;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(12, 14, 19, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    h1 .sub {
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .stat-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn:hover {
+      border-color: #4d5d7e;
+      background: var(--surface-2);
+    }
+
+    .btn.active {
+      background: #27324a;
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 1px solid rgba(255,255,255,0.3);
+    }
+
+    .right-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .right-controls input[type="range"] {
+      width: 90px;
+      accent-color: var(--accent);
+    }
+
+    main {
+      padding: 20px 24px 48px;
+      max-width: 1800px;
+      margin: 0 auto;
+    }
+
+    .banner {
+      background: #241b14;
+      border: 1px solid #7d4e24;
+      color: #ffd9b3;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 18px;
+      font-size: 0.86rem;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .banner.visible { display: flex; }
+
+    .ref-strip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+    }
+
+    .ref-strip.hidden { display: none; }
+
+    .ref-strip-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .ref-strip-header strong {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 360px));
+      gap: 14px;
+    }
+
+    .ref-card {
+      background: var(--bg);
+      border: 1px solid #493f22;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .ref-card img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      display: block;
+      cursor: zoom-in;
+    }
+
+    .ref-card .ref-meta {
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 1200px) {
+      .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 820px) {
+      .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .gallery { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: #4a5978;
+    }
+
+    .card.status-generated {
+      border-color: rgba(46, 158, 91, 0.55);
+    }
+
+    .card.status-ref {
+      border-color: rgba(242, 201, 76, 0.65);
+    }
+
+    .art-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #090b10;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .art-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      cursor: zoom-in;
+    }
+
+    .art-box.sprite-mode img {
+      object-fit: contain;
+      padding: 6px;
+    }
+
+    .sprite-bg-checker {
+      background-color: #2b2f3a;
+      background-image:
+        linear-gradient(45deg, #3c4252 25%, transparent 25%),
+        linear-gradient(-45deg, #3c4252 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #3c4252 75%),
+        linear-gradient(-45deg, transparent 75%, #3c4252 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    .sprite-bg-green {
+      background: #00FF66 !important;
+    }
+
+    .sprite-bg-white {
+      background: #FFFFFF !important;
+    }
+
+    .sprite-bg-controls {
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sprite-bg-controls.visible {
+      display: inline-flex;
+    }
+
+    .art-placeholder {
+      padding: 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .art-placeholder .tag-big {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #364159;
+      letter-spacing: 0.05em;
+    }
+
+    .overlay-top {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.18);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .badge-status-generated { background: rgba(46, 158, 91, 0.88); color: #fff; }
+    .badge-status-ref { background: rgba(242, 201, 76, 0.92); color: #111; }
+    .badge-status-pending { background: rgba(42, 50, 69, 0.9); color: #b7c2d6; }
+
+    .badge-tag {
+      background: rgba(12, 14, 19, 0.82);
+      color: #e8ecf4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .card-body {
+      padding: 11px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex: 1;
+    }
+
+    .title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .name-zh {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .name-en {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .element-badge {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.45);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .meta-chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .prompt-details {
+      margin-top: auto;
+      font-size: 0.74rem;
+      color: var(--muted);
+      border-top: 1px solid rgba(255,255,255,0.06);
+      padding-top: 6px;
+    }
+
+    .prompt-details summary {
+      cursor: pointer;
+      color: #aebbd4;
+      user-select: none;
+    }
+
+    .prompt-text {
+      margin-top: 5px;
+      font-size: 0.72rem;
+      color: #9ba8c2;
+      word-break: break-word;
+    }
+
+    /* Lightbox Modal */
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(6, 8, 12, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal.open { display: flex; }
+
+    .modal-content {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      max-width: 1280px;
+      width: 100%;
+      max-height: 92vh;
+      overflow: auto;
+      padding: 16px;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 12px;
+    }
+
+    .modal-compare {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .modal-compare { grid-template-columns: 1fr; }
+    }
+
+    .modal-main-img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: contain;
+      background: #07090d;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .modal-refs {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .modal-refs img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid #493f22;
+    }
+
+    .modal-caption {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <h1>
+        Aether Sync (裂界共鳴) — Art Review Gallery
+        <span class="sub" id="rules-version">v2.2</span>
+      </h1>
+      <div class="stats" id="stats-bar">
+        <span class="stat-pill"><span class="stat-dot" style="background:#e8ecf4"></span>Total: <strong id="count-total">0</strong></span>
+        <span class="stat-pill"><span class="stat-dot" style="background:var(--ok)"></span>Generated: <strong id="count-generated">0</strong></span>
+        <span class="stat-pill"><span class="stat-dot" style="background:var(--ref)"></span>Reference: <strong id="count-ref">0</strong></span>
+        <span class="stat-pill"><span class="stat-dot" style="background:var(--pending)"></span>Pending: <strong id="count-pending">0</strong></span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="filter-group" id="view-mode-tabs">
+        <button class="btn active" data-view="cards">Card Art (35)</button>
+        <button class="btn" data-view="sprites">AR Sprites (24)</button>
+      </div>
+
+      <div class="filter-group sprite-bg-controls" id="sprite-bg-controls">
+        <span style="font-size:0.78rem;color:var(--muted)">Sprite BG:</span>
+        <button class="btn active" data-bg="checker">Checkerboard</button>
+        <button class="btn" data-bg="green"><span class="swatch" style="background:#00FF66"></span>Bright Green (#00FF66)</button>
+        <button class="btn" data-bg="white"><span class="swatch" style="background:#FFFFFF"></span>White (#FFFFFF)</button>
+      </div>
+
+      <div class="filter-group" id="status-filters">
+        <button class="btn active" data-status="all">All (35)</button>
+        <button class="btn" data-status="ready">Generated + Ref</button>
+        <button class="btn" data-status="batch1">Batch 1 (100–106)</button>
+        <button class="btn" data-status="generated">Generated Only</button>
+        <button class="btn" data-status="pending">Pending Only</button>
+        <button class="btn" data-status="deckA">Deck A</button>
+        <button class="btn" data-status="deckB">Deck B</button>
+      </div>
+
+      <div class="filter-group" id="element-filters">
+        <button class="btn active" data-element="all">All Elements</button>
+      </div>
+
+      <div class="right-controls">
+        <button class="btn active" id="toggle-refs">Style Anchors</button>
+        <label>
+          Cols: <span id="cols-val">4</span>
+          <input type="range" id="cols-slider" min="2" max="5" value="4" />
+        </label>
+        <button class="btn" id="reload-btn">↻ Reload Images</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="banner" id="cors-banner">
+      <span>
+        ⚠️ Could not auto-fetch <code>../data/cards.json</code> (browsers block local <code>file://</code> fetch).
+        Serve the project root with <code>python -m http.server</code> or select <code>data/cards.json</code> manually:
+      </span>
+      <input type="file" id="json-file-input" accept=".json" />
+    </div>
+
+    <section class="ref-strip" id="ref-strip">
+      <div class="ref-strip-header">
+        <div><strong>Style Anchor References</strong> — Eastern cyber-ink painterly style, black sumi-e splashes, glowing Bagua/circuit talismans, high-contrast rim lighting</div>
+        <div>Click any card artwork below to compare side-by-side</div>
+      </div>
+      <div class="ref-grid">
+        <div class="ref-card">
+          <img src="../assets/ref/ref_fire_dragon.jpg" alt="Fire Dragon Reference" onclick="openLightbox('../assets/ref/ref_fire_dragon.jpg', 'Reference 1 — 炎煌龍帝 (tag_id 110)', 'assets/ref/ref_fire_dragon.jpg')" />
+          <div class="ref-meta">
+            <span>#110 炎煌龍帝 (Fire Reference)</span>
+            <span>#E0432D</span>
+          </div>
+        </div>
+        <div class="ref-card">
+          <img src="../assets/ref/ref_yin_lord.jpg" alt="Yin Lord Reference" onclick="openLightbox('../assets/ref/ref_yin_lord.jpg', 'Reference 2 — 冥夜魔王 (tag_id 127)', 'assets/ref/ref_yin_lord.jpg')" />
+          <div class="ref-meta">
+            <span>#127 冥夜魔王 (Yin Reference)</span>
+            <span>#6B3FA0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="gallery" id="gallery"></section>
+  </main>
+
+  <div class="modal" id="modal" onclick="if(event.target===this) closeLightbox()">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <strong id="modal-title"></strong>
+          <div id="modal-subtitle" style="font-size:0.8rem;color:var(--muted)"></div>
+        </div>
+        <button class="btn" onclick="closeLightbox()">✕ Close</button>
+      </div>
+      <div class="modal-compare">
+        <div>
+          <img id="modal-img" class="modal-main-img" src="" alt="" />
+          <div class="modal-caption" id="modal-prompt"></div>
+        </div>
+        <div class="modal-refs">
+          <div>
+            <img src="../assets/ref/ref_fire_dragon.jpg" alt="Ref Fire Dragon" />
+            <div class="modal-caption">Style Anchor 1: ref_fire_dragon.jpg (#110)</div>
+          </div>
+          <div>
+            <img src="../assets/ref/ref_yin_lord.jpg" alt="Ref Yin Lord" />
+            <div class="modal-caption">Style Anchor 2: ref_yin_lord.jpg (#127)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let cardsData = null;
+    let statusMap = new Map(); // tag_id -> 'ref' | 'generated' | 'pending'
+    let activeView = 'cards'; // 'cards' | 'sprites'
+    let activeSpriteBg = 'checker'; // 'checker' | 'green' | 'white'
+    let activeStatusFilter = 'all';
+    let activeElementFilter = 'all';
+    let cacheBust = Date.now();
+
+    const galleryEl = document.getElementById('gallery');
+    const elementFiltersEl = document.getElementById('element-filters');
+    const corsBanner = document.getElementById('cors-banner');
+
+    async function init() {
+      try {
+        const res = await fetch('../data/cards.json?t=' + Date.now());
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        cardsData = await res.json();
+        renderAll();
+      } catch (err) {
+        corsBanner.classList.add('visible');
+        console.warn('Could not fetch ../data/cards.json:', err);
+      }
+    }
+
+    document.getElementById('json-file-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          cardsData = JSON.parse(reader.result);
+          corsBanner.classList.remove('visible');
+          renderAll();
+        } catch (err) {
+          alert('Invalid JSON file: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    function buildElementFilters() {
+      elementFiltersEl.innerHTML = '<button class="btn active" data-element="all">All Elements</button>';
+      Object.entries(cardsData.elements).forEach(([key, info]) => {
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.dataset.element = key;
+        btn.innerHTML = `<span class="swatch" style="background:${info.hex}"></span>${info.zh} (${key})`;
+        elementFiltersEl.appendChild(btn);
+      });
+
+      elementFiltersEl.querySelectorAll('.btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          elementFiltersEl.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeElementFilter = btn.dataset.element;
+          applyFilters();
+        });
+      });
+    }
+
+    function updateCounts() {
+      const total = cardsData.cards.length;
+      let generated = 0, ref = 0, pending = 0;
+      cardsData.cards.forEach(c => {
+        const st = statusMap.get(c.tag_id) || 'pending';
+        if (st === 'ref') ref++;
+        else if (st === 'generated') generated++;
+        else pending++;
+      });
+      document.getElementById('count-total').textContent = total;
+      document.getElementById('count-generated').textContent = generated;
+      document.getElementById('count-ref').textContent = ref;
+      document.getElementById('count-pending').textContent = pending;
+    }
+
+    function renderAll() {
+      if (!cardsData) return;
+      document.getElementById('rules-version').textContent = 'v' + (cardsData.meta?.rules_version || '2.2');
+      buildElementFilters();
+      galleryEl.innerHTML = '';
+      statusMap.clear();
+
+      const list = activeView === 'sprites'
+        ? cardsData.cards.filter(c => Boolean(c.ar_sprite_path))
+        : cardsData.cards;
+
+      list.forEach(card => {
+        const elInfo = cardsData.elements[card.element] || { zh: card.element, hex: '#888888' };
+        const isRef = activeView === 'cards' && Boolean(card.use_existing_ref);
+        statusMap.set(card.tag_id, 'pending');
+
+        const cardEl = document.createElement('article');
+        cardEl.className = 'card status-pending';
+        cardEl.dataset.tagId = card.tag_id;
+        cardEl.dataset.element = card.element;
+        cardEl.dataset.deck = card.deck;
+
+        const targetRelPath = activeView === 'sprites' ? card.ar_sprite_path : card.image_path;
+        const imgSrc = `../${targetRelPath}?v=${cacheBust}`;
+        const bgClass = activeView === 'sprites' ? `sprite-mode sprite-bg-${activeSpriteBg}` : '';
+        const statsText = card.type === 'unit'
+          ? `Lv.${card.level} · Cost ${card.cost} · ATK ${card.atk} / HP ${card.hp}`
+          : `${card.type.toUpperCase()} · Cost ${card.cost}`;
+
+        cardEl.innerHTML = `
+          <div class="art-box ${bgClass}">
+            <img src="${imgSrc}" alt="${card.name_en}" loading="lazy" />
+            <div class="art-placeholder" style="display:none">
+              <div class="tag-big">#${card.tag_id}</div>
+              <div>Pending Generation</div>
+              <code style="font-size:0.7rem;opacity:0.7">${targetRelPath}</code>
+            </div>
+            <div class="overlay-top">
+              <span class="badge badge-tag">#${card.tag_id} · ${card.id}</span>
+              <span class="badge badge-status-pending" data-role="status-badge">Checking…</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="title-row">
+              <div>
+                <div class="name-zh">${card.name_zh}</div>
+                <div class="name-en">${card.name_en}</div>
+              </div>
+              <span class="element-badge" style="background:${elInfo.hex}">
+                ${elInfo.zh} <span style="opacity:0.85;font-weight:500">${elInfo.hex}</span>
+              </span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-chip">Deck ${card.deck.toUpperCase()}</span>
+              <span class="meta-chip">${statsText}</span>
+              <span class="meta-chip">Qty ×${card.qty}</span>
+            </div>
+            <details class="prompt-details">
+              <summary>Art Prompt</summary>
+              <div class="prompt-text">${card.art_prompt}</div>
+            </details>
+          </div>
+        `;
+
+        const imgEl = cardEl.querySelector('img');
+        const placeholderEl = cardEl.querySelector('.art-placeholder');
+        const statusBadge = cardEl.querySelector('[data-role="status-badge"]');
+
+        imgEl.addEventListener('load', () => {
+          const st = isRef ? 'ref' : 'generated';
+          statusMap.set(card.tag_id, st);
+          cardEl.classList.remove('status-pending');
+          cardEl.classList.add(isRef ? 'status-ref' : 'status-generated');
+          statusBadge.className = 'badge ' + (isRef ? 'badge-status-ref' : 'badge-status-generated');
+          statusBadge.textContent = isRef ? 'Reference' : 'Generated';
+          imgEl.onclick = () => openLightbox(
+            imgSrc,
+            `#${card.tag_id} ${card.name_zh} (${card.name_en})`,
+            `${card.id} · Element: ${elInfo.zh} (${elInfo.hex}) · ${statsText}`,
+            card.art_prompt
+          );
+          updateCounts();
+          applyFilters();
+        });
+
+        imgEl.addEventListener('error', () => {
+          statusMap.set(card.tag_id, 'pending');
+          imgEl.style.display = 'none';
+          placeholderEl.style.display = 'flex';
+          statusBadge.className = 'badge badge-status-pending';
+          statusBadge.textContent = 'Pending';
+          updateCounts();
+          applyFilters();
+        });
+
+        galleryEl.appendChild(cardEl);
+      });
+
+      updateCounts();
+      applyFilters();
+    }
+
+    function applyFilters() {
+      galleryEl.querySelectorAll('.card').forEach(cardEl => {
+        const tagId = Number(cardEl.dataset.tagId);
+        const el = cardEl.dataset.element;
+        const deck = cardEl.dataset.deck;
+        const st = statusMap.get(tagId) || 'pending';
+
+        let matchStatus = true;
+        if (activeStatusFilter === 'ready') matchStatus = (st === 'generated' || st === 'ref');
+        else if (activeStatusFilter === 'generated') matchStatus = (st === 'generated');
+        else if (activeStatusFilter === 'pending') matchStatus = (st === 'pending');
+        else if (activeStatusFilter === 'batch1') matchStatus = (tagId >= 100 && tagId <= 106);
+        else if (activeStatusFilter === 'deckA') matchStatus = (deck === 'A');
+        else if (activeStatusFilter === 'deckB') matchStatus = (deck === 'B');
+
+        const matchElement = (activeElementFilter === 'all' || el === activeElementFilter);
+        cardEl.style.display = (matchStatus && matchElement) ? '' : 'none';
+      });
+    }
+
+    document.querySelectorAll('#view-mode-tabs .btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#view-mode-tabs .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeView = btn.dataset.view;
+        document.getElementById('sprite-bg-controls').classList.toggle('visible', activeView === 'sprites');
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('#sprite-bg-controls .btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#sprite-bg-controls .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeSpriteBg = btn.dataset.bg;
+        galleryEl.querySelectorAll('.art-box.sprite-mode').forEach(box => {
+          box.classList.remove('sprite-bg-checker', 'sprite-bg-green', 'sprite-bg-white');
+          box.classList.add(`sprite-bg-${activeSpriteBg}`);
+        });
+        const modalImg = document.getElementById('modal-img');
+        modalImg.classList.remove('sprite-bg-checker', 'sprite-bg-green', 'sprite-bg-white');
+        if (activeView === 'sprites') modalImg.classList.add(`sprite-bg-${activeSpriteBg}`);
+      });
+    });
+
+    document.querySelectorAll('#status-filters .btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#status-filters .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeStatusFilter = btn.dataset.status;
+        applyFilters();
+      });
+    });
+
+    document.getElementById('toggle-refs').addEventListener('click', (e) => {
+      e.target.classList.toggle('active');
+      document.getElementById('ref-strip').classList.toggle('hidden');
+    });
+
+    const colsSlider = document.getElementById('cols-slider');
+    colsSlider.addEventListener('input', () => {
+      document.getElementById('cols-val').textContent = colsSlider.value;
+      galleryEl.style.setProperty('--cols', colsSlider.value);
+    });
+
+    document.getElementById('reload-btn').addEventListener('click', () => {
+      cacheBust = Date.now();
+      renderAll();
+    });
+
+    function openLightbox(src, title, subtitle, prompt = '') {
+      const modalImg = document.getElementById('modal-img');
+      modalImg.src = src;
+      modalImg.classList.remove('sprite-bg-checker', 'sprite-bg-green', 'sprite-bg-white');
+      if (activeView === 'sprites') modalImg.classList.add(`sprite-bg-${activeSpriteBg}`);
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-subtitle').textContent = subtitle;
+      document.getElementById('modal-prompt').textContent = prompt ? 'Prompt: ' + prompt : '';
+      document.getElementById('modal').classList.add('open');
+    }
+
+    function closeLightbox() {
+      document.getElementById('modal').classList.remove('open');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLightbox();
+    });
+
+    init();
+  </script>
+</body>
+</html>

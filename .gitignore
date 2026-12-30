@@ -1,0 +1,12 @@
+# Local Python virtual environment (do not push to GitHub / Cloudflare Pages)
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Temp & OS files
+*.tmp.png
+.DS_Store
+Thumbs.db
+desktop.ini
