@@ -1019,34 +1019,39 @@ html, body {
   line-height: 1.35;
 }
 
-/* Hover / Tap-Hold Zoomed Card Preview Tooltip */
+/* Hover / Tap-Hold Zoomed Card Preview Tooltip (strictly non-blocking, compact height) */
 .card-preview-tooltip {
   position: fixed;
   z-index: 94;
-  width: 244px;
+  width: 236px;
+  max-height: 248px;
+  overflow: hidden;
   background: rgba(10, 15, 28, 0.97);
   border: 1.5px solid var(--gold);
   border-radius: 11px;
-  padding: 8px;
+  padding: 7px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.78);
-  pointer-events: none;
+  pointer-events: none !important;
   opacity: 0;
+  visibility: hidden;
   transform: scale(0.95);
-  transition: opacity 0.14s ease, transform 0.14s ease;
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 .card-preview-tooltip.show {
   opacity: 1;
+  visibility: visible;
   transform: scale(1);
 }
 .card-preview-tooltip img {
   width: 100%;
-  aspect-ratio: 4 / 3;
+  height: 112px;
   object-fit: cover;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 .prev-head {
   display: flex;

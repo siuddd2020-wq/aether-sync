@@ -23,6 +23,7 @@ mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/javascript", ".mjs")
 mimetypes.add_type("application/json", ".json")
 mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("image/webp", ".webp")
 
 
 class AetherSyncHandler(http.server.SimpleHTTPRequestHandler):
@@ -35,6 +36,7 @@ class AetherSyncHandler(http.server.SimpleHTTPRequestHandler):
         ".svg": "image/svg+xml",
         ".png": "image/png",
         ".jpg": "image/jpeg",
+        ".webp": "image/webp",
     }
 
     def end_headers(self) -> None:

@@ -45,6 +45,28 @@ let aiBusy = false;
 let endTurnConfirmUntil = 0;
 let endTurnConfirmTimer = null;
 
+// Floating Card Preview Tooltip state
+let previewAnchorEl = null;
+let activePreviewHoldTimer = null;
+
+function cardThumbUrl(card) {
+  if (!card) return '';
+  return `./thumbs/cards/card_${card.tag_id}.webp`;
+}
+
+function spriteThumbUrl(card) {
+  if (!card) return '';
+  return card.ar_sprite_path
+    ? `./thumbs/sprites/sprite_${card.tag_id}.webp`
+    : cardThumbUrl(card);
+}
+
+function thumbUrlFromImagePath(imgPath) {
+  if (!imgPath) return '';
+  const m = String(imgPath).match(/card_(\d+)\.png$/i);
+  return m ? `./thumbs/cards/card_${m[1]}.webp` : `../${imgPath}`;
+}
+
 function scaledMs(ms) {
   return Math.max(80, Math.round(ms / animSpeed));
 }
@@ -247,7 +269,9 @@ async function showCutin(cutin, durationMs = 900) {
     guard: '🛡️ 急防發動',
     trigger: '⚡ 護盾逆轉觸發'
   };
-  document.getElementById('cutin-img').src = `../${cutin.imgPath}`;
+  const imgEl = document.getElementById('cutin-img');
+  imgEl.onerror = () => { imgEl.onerror = null; imgEl.src = `../${cutin.imgPath}`; };
+  imgEl.src = thumbUrlFromImagePath(cutin.imgPath);
   document.getElementById('cutin-tag').textContent = tagMap[cutin.kind] || '⚡ 效應觸發';
   document.getElementById('cutin-name').textContent = cutin.nameZh || '';
   document.getElementById('cutin-summary').textContent = cutin.summary || '';
@@ -441,14 +465,17 @@ async function runActionReplay(action) {
   }
 }
 
-/* Hover / Tap-Hold Zoomed Card Preview Tooltip */
+/* Hover / Tap-Hold Zoomed Card Preview Tooltip (never overlaps #center-divider toolbar) */
 function showCardPreview(cid, anchorEl) {
   const tip = document.getElementById('card-preview-tooltip');
   const c = engine?.card(cid);
-  if (!tip || !c || !anchorEl) return;
+  if (!tip || !c || !anchorEl || !document.body.contains(anchorEl)) return;
 
+  previewAnchorEl = anchorEl;
   const elMeta = ELEMENT_INFO[c.element] || ELEMENT_INFO.neutral;
-  document.getElementById('prev-img').src = `../${c.image_path}`;
+  const imgEl = document.getElementById('prev-img');
+  imgEl.onerror = () => { imgEl.onerror = null; imgEl.src = `../${c.image_path}`; };
+  imgEl.src = cardThumbUrl(c);
   document.getElementById('prev-name').textContent = c.name_zh;
   document.getElementById('prev-cost').textContent = `${c.cost}費 · ${elMeta.zh}`;
   document.getElementById('prev-stats').textContent = c.type === 'unit'
@@ -465,8 +492,12 @@ function showCardPreview(cid, anchorEl) {
   }
 
   const rect = anchorEl.getBoundingClientRect();
-  const tipW = window.innerWidth <= 640 ? 215 : 244;
-  const tipH = 290;
+  const midEl = document.getElementById('center-divider');
+  const midRect = midEl ? midEl.getBoundingClientRect() : null;
+  const tipW = window.innerWidth <= 640 ? 215 : 236;
+  const tipH = Math.min(248, tip.offsetHeight || 236);
+
+  // Horizontal placement beside anchor card, clamped inside viewport
   let left = rect.right + 10;
   if (left + tipW > window.innerWidth - 10) {
     left = rect.left - tipW - 10;
@@ -474,11 +505,28 @@ function showCardPreview(cid, anchorEl) {
   if (left < 10) {
     left = Math.max(10, Math.min(window.innerWidth - tipW - 10, rect.left + rect.width / 2 - tipW / 2));
   }
-  let top = rect.top - 20;
-  if (top + tipH > window.innerHeight - 10) {
-    top = window.innerHeight - tipH - 10;
+
+  // Vertical placement strictly avoiding #center-divider (戰術換陣 / 超頻 / 結束回合)
+  let top = rect.top - 10;
+  if (midRect && midRect.height > 0) {
+    const midTopSafe = midRect.top - 8;
+    const midBottomSafe = midRect.bottom + 8;
+    const anchorBelowMid = rect.top >= midRect.top;
+
+    if (anchorBelowMid) {
+      // Bottom area (hand / my lanes / my traps): try fitting strictly below toolbar, else strictly above toolbar
+      if (midBottomSafe + tipH <= window.innerHeight - 8) {
+        top = Math.max(midBottomSafe, Math.min(rect.top - tipH + 40, window.innerHeight - tipH - 8));
+      } else {
+        top = Math.max(8, midTopSafe - tipH);
+      }
+    } else {
+      // Top area (opponent lanes): stay strictly above toolbar
+      top = Math.max(8, Math.min(rect.top, midTopSafe - tipH));
+    }
+  } else {
+    top = Math.max(8, Math.min(top, window.innerHeight - tipH - 8));
   }
-  if (top < 10) top = 10;
 
   tip.style.left = `${Math.round(left)}px`;
   tip.style.top = `${Math.round(top)}px`;
@@ -486,28 +534,38 @@ function showCardPreview(cid, anchorEl) {
 }
 
 function hideCardPreview() {
+  clearTimeout(activePreviewHoldTimer);
+  activePreviewHoldTimer = null;
+  previewAnchorEl = null;
   const tip = document.getElementById('card-preview-tooltip');
   if (tip) tip.classList.remove('show');
 }
 
 function attachPreviewHandlers(el, cid) {
   if (!el || !cid) return;
-  let holdTimer = null;
+  el.dataset.previewCard = cid;
   el.addEventListener('mouseenter', () => {
     if (window.matchMedia('(hover: hover)').matches) {
       showCardPreview(cid, el);
     }
   });
   el.addEventListener('mouseleave', hideCardPreview);
+  el.addEventListener('pointerdown', hideCardPreview);
+  el.addEventListener('dragstart', hideCardPreview);
   el.addEventListener('touchstart', () => {
-    clearTimeout(holdTimer);
-    holdTimer = setTimeout(() => showCardPreview(cid, el), 420);
+    clearTimeout(activePreviewHoldTimer);
+    activePreviewHoldTimer = setTimeout(() => showCardPreview(cid, el), 420);
   }, { passive: true });
   el.addEventListener('touchend', () => {
-    clearTimeout(holdTimer);
-    setTimeout(hideCardPreview, 1200);
+    clearTimeout(activePreviewHoldTimer);
+    activePreviewHoldTimer = null;
+    hideCardPreview();
   }, { passive: true });
-  el.addEventListener('touchmove', () => clearTimeout(holdTimer), { passive: true });
+  el.addEventListener('touchmove', () => {
+    clearTimeout(activePreviewHoldTimer);
+    activePreviewHoldTimer = null;
+    hideCardPreview();
+  }, { passive: true });
 }
 
 function resolveFirstPlayer(turnOrderMode) {
@@ -535,6 +593,8 @@ function setHint(text) {
 }
 
 function renderAll() {
+  // Always dismiss any floating preview tooltip before DOM re-render (prevents stale discarded card tooltips)
+  hideCardPreview();
   if (!engine) return;
   const meIdx = getPerspectiveSeat();
   const oppIdx = 1 - meIdx;
@@ -670,11 +730,11 @@ function renderTrapSlots(elId, p, isMine) {
         </div>
       `;
     } else {
-      // Player's own set card: real thumbnail art + shadow veil + lock badge + preview
+      // Player's own set card: lightweight WebP thumbnail art + shadow veil + lock badge + preview
       const c = engine.card(b.cardId);
       slot.className = 'trap-slot my-set';
       slot.innerHTML = `
-        <img src="../${c.image_path}" alt="${c.name_en}" />
+        <img src="${cardThumbUrl(c)}" onerror="this.onerror=null;this.src='../${c.image_path}'" alt="${c.name_en}" />
         <div class="my-set-overlay">
           <span class="my-set-lock">🔒 隱藏中</span>
           <span class="my-set-name">${c.name_zh}</span>
@@ -749,7 +809,7 @@ function renderLanes(elId, pIdx, isMine) {
       // Only the visual stage rotates 90 deg on rested; bottom HUD stays horizontal & upright
       const visualInner = showShadow
         ? `<div class="shadow-mist">?</div>`
-        : `<img class="unit-sprite" src="../${c.ar_sprite_path || c.image_path}" alt="${c.name_en}" />`;
+        : `<img class="unit-sprite" src="${spriteThumbUrl(c)}" onerror="this.onerror=null;this.src='../${c.ar_sprite_path || c.image_path}'" alt="${c.name_en}" />`;
 
       div.style.setProperty('--el-hex', showShadow ? '#9d6bff' : elMeta.hex);
       div.innerHTML = `
@@ -801,7 +861,7 @@ function renderHand(meIdx) {
     cardEl.style.setProperty('--el-hex', elMeta.hex);
     const statLine = c.type === 'unit' ? `Lv.${c.level} ${c.atk}/${c.hp}` : c.type.toUpperCase();
     cardEl.innerHTML = `
-      <img src="../${c.image_path}" alt="${c.name_en}" />
+      <img src="${cardThumbUrl(c)}" onerror="this.onerror=null;this.src='../${c.image_path}'" alt="${c.name_en}" />
       <div class="hand-card-meta">
         <div class="hand-card-top"><span>${c.cost}費 ${elMeta.zh}</span><span>${statLine}</span></div>
         <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.name_zh}</div>
@@ -905,7 +965,9 @@ function openInspect(cid) {
   hideCardPreview();
   const elMeta = ELEMENT_INFO[c.element] || ELEMENT_INFO.neutral;
   document.getElementById('inspect-title').textContent = `${c.name_zh} (${c.id})`;
-  document.getElementById('inspect-img').src = `../${c.image_path}`;
+  const inspImg = document.getElementById('inspect-img');
+  inspImg.onerror = () => { inspImg.onerror = null; inspImg.src = `../${c.image_path}`; };
+  inspImg.src = cardThumbUrl(c);
   document.getElementById('inspect-stats').textContent = c.type === 'unit'
     ? `屬性：${elMeta.zh}｜費用 ${c.cost}${c.evo_cost != null ? ` / 進化 ${c.evo_cost}` : ''}｜Lv.${c.level}｜ATK ${c.atk} / HP ${c.hp}｜急防 +${c.guard}`
     : `屬性：${elMeta.zh}｜類型：${c.type}｜費用 ${c.cost}｜急防 +${c.guard}`;
@@ -1169,6 +1231,23 @@ async function continueAiAttackLoop() {
 }
 
 function wireEvents() {
+  // Global preview tooltip dismissal: click/pointerdown/drag/scroll/resize or pointer moving off previewable cards
+  const dismissOnGlobalEvent = () => hideCardPreview();
+  window.addEventListener('pointerdown', dismissOnGlobalEvent, { capture: true, passive: true });
+  window.addEventListener('click', dismissOnGlobalEvent, { capture: true, passive: true });
+  window.addEventListener('dragstart', dismissOnGlobalEvent, { capture: true, passive: true });
+  window.addEventListener('wheel', dismissOnGlobalEvent, { passive: true });
+  window.addEventListener('scroll', dismissOnGlobalEvent, { capture: true, passive: true });
+  window.addEventListener('resize', dismissOnGlobalEvent, { passive: true });
+  window.addEventListener('blur', dismissOnGlobalEvent);
+  document.addEventListener('pointermove', (e) => {
+    if (!previewAnchorEl) return;
+    const hit = e.target instanceof Element ? e.target.closest('[data-preview-card]') : null;
+    if (!hit || hit !== previewAnchorEl || !document.body.contains(previewAnchorEl)) {
+      hideCardPreview();
+    }
+  }, { passive: true });
+
   // Animation speed toggle (1x / 2x)
   document.getElementById('btn-speed').addEventListener('click', () => {
     animSpeed = animSpeed === 1 ? 2 : 1;
