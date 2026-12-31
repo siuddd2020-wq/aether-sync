@@ -1,7 +1,7 @@
 {
   "meta": {
     "game": "Aether Sync (裂界共鳴)",
-    "rules_version": "2.2",
+    "rules_version": "2.3b",
     "apriltag_family": "tag36h11",
     "tag_allocation": {
       "playmat_side_a": [
@@ -340,7 +340,7 @@
       "cost": 6,
       "evo_cost": 3,
       "atk": 7,
-      "hp": 6,
+      "hp": 5,
       "guard": 0,
       "keywords": [
         "貫穿",
@@ -366,7 +366,7 @@
       "cost": 6,
       "evo_cost": 3,
       "atk": 6,
-      "hp": 8,
+      "hp": 7,
       "guard": 0,
       "keywords": [
         "守護",
@@ -555,7 +555,7 @@
       "cost": 2,
       "evo_cost": null,
       "atk": 3,
-      "hp": 2,
+      "hp": 3,
       "guard": 1,
       "keywords": [
         "逆轉",
@@ -872,7 +872,7 @@
       "keywords": [
         "逆轉"
       ],
-      "effect_zh": "【對手攻擊時】將攻擊目標改為你場上 1 隻戰靈（若為潛伏暗影則即時翻開）。",
+      "effect_zh": "【對手攻擊時】將攻擊目標改為你場上 1 隻戰靈（若為潛伏暗影則即時翻開），並使該次攻擊傷害 -2，然後抽 1 張牌。",
       "trigger_zh": "直接蓋到後排。",
       "image_path": "assets/cards/card_132.png",
       "ar_sprite_path": null,
@@ -896,7 +896,7 @@
       "keywords": [
         "逆轉"
       ],
-      "effect_zh": "【對手進化時】對該剛進化戰靈造成 2 點傷害。",
+      "effect_zh": "【對手進化時】對該剛進化戰靈造成 3 點傷害，並抽 1 張牌。",
       "trigger_zh": "對對手 1 隻戰靈造成 2 點傷害。",
       "image_path": "assets/cards/card_133.png",
       "ar_sprite_path": null,
@@ -918,7 +918,7 @@
       "hp": null,
       "guard": 1,
       "keywords": [],
-      "effect_zh": "每當任何玩家有潛伏戰靈翻開正面時，該玩家獲得 +1 共鳴分（每回合限 1 次）。",
+      "effect_zh": "每當任何玩家有潛伏戰靈翻開正面時，該玩家獲得 +1 共鳴分（每回合限 1 次）。己方陰屬性戰靈或本回合翻開的戰靈攻擊時 ATK +1。",
       "trigger_zh": null,
       "image_path": "assets/cards/card_134.png",
       "ar_sprite_path": null,

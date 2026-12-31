@@ -177,7 +177,7 @@
     .crop-bl { bottom: 0; left: 0; border-bottom: 0.25mm solid #000; border-left: 0.25mm solid #000; }
     .crop-br { bottom: 0; right: 0; border-bottom: 0.25mm solid #000; border-right: 0.25mm solid #000; }
 
-    /* Inner frame with element color accent */
+    /* Inner frame with element color accent (59mm x 84mm inner box) */
     .card-frame {
       position: absolute;
       inset: 2mm;
@@ -185,6 +185,10 @@
       border: 0.7mm solid var(--el-color, #888);
       background: linear-gradient(180deg, #191d29 0%, #10131c 100%);
       overflow: hidden;
+      padding: 1.2mm 1.3mm;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9mm;
     }
 
     body.ink-saver .card-frame {
@@ -199,34 +203,170 @@
       box-shadow: inset 0 0 6mm rgba(107, 63, 160, 0.38);
     }
 
-    /* Right-edge generation micro-arrow (相生提示微標) */
-    .gen-arrow {
-      position: absolute;
-      right: 0.3mm;
-      top: 40mm;
-      writing-mode: vertical-rl;
-      font-size: 4.8pt;
-      font-weight: 800;
-      padding: 1.2mm 0.4mm;
-      border-radius: 1mm;
-      background: var(--el-color);
-      color: #fff;
-      z-index: 15;
-      letter-spacing: 0.2mm;
-      line-height: 1;
+    /* NEW Header Strip (~12.8mm tall) ABOVE the artwork box */
+    .card-header {
+      height: 12.6mm;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.1mm;
+      flex-shrink: 0;
     }
 
-    /* Area 3: Artwork box (55mm x 38mm) */
+    .header-left {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1.1mm;
+    }
+
+    .header-row1 {
+      display: flex;
+      align-items: center;
+      gap: 1.2mm;
+      min-width: 0;
+    }
+
+    .cost-num {
+      width: 6.2mm;
+      height: 6.2mm;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: var(--el-color);
+      color: #fff;
+      font-size: 9.5pt;
+      font-weight: 900;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 0.35mm solid rgba(255,255,255,0.65);
+    }
+    body.ink-saver .cost-num {
+      border-color: #111;
+    }
+
+    .el-icon-wrap {
+      width: 5.4mm;
+      height: 5.4mm;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card-name {
+      font-size: 8.1pt;
+      font-weight: 900;
+      letter-spacing: 0.1mm;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.1;
+    }
+    body.ink-saver .card-name {
+      color: #111;
+    }
+
+    .header-row2 {
+      display: flex;
+      align-items: center;
+      gap: 1mm;
+      flex-wrap: nowrap;
+      overflow: hidden;
+    }
+
+    .card-type {
+      font-size: 5.1pt;
+      font-weight: 800;
+      padding: 0.45mm 1.3mm;
+      border-radius: 0.9mm;
+      background: rgba(255,255,255,0.14);
+      border: 0.25mm solid rgba(255,255,255,0.28);
+      color: #f8fafc;
+      white-space: nowrap;
+      line-height: 1.1;
+    }
+    body.ink-saver .card-type {
+      background: #e2e8f0;
+      border-color: #94a3b8;
+      color: #0f172a;
+    }
+
+    .lvl-pill {
+      font-size: 5pt;
+      font-weight: 800;
+      background: var(--el-color);
+      color: #fff;
+      padding: 0.45mm 1.3mm;
+      border-radius: 0.9mm;
+      text-align: center;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .gen-badge {
+      font-size: 4.8pt;
+      font-weight: 800;
+      padding: 0.45mm 1.2mm;
+      border-radius: 0.9mm;
+      background: rgba(255,255,255,0.1);
+      border: 0.25mm solid var(--el-color);
+      color: #fff;
+      white-space: nowrap;
+      line-height: 1.1;
+    }
+    body.ink-saver .gen-badge {
+      background: #ffffff;
+      color: #111;
+    }
+
+    .neutral-hint {
+      font-size: 4.6pt;
+      font-weight: 700;
+      color: #cbd5e1;
+      white-space: nowrap;
+      line-height: 1.1;
+    }
+    body.ink-saver .neutral-hint { color: #334155; }
+
+    /* AprilTag SVG: 12.2mm box where built-in 1/10 white margin gives ~9.8mm black pattern + 1.2mm quiet zone */
+    .ar-tag-box {
+      width: 12.2mm;
+      height: 12.2mm;
+      flex-shrink: 0;
+      background: #ffffff;
+      border-radius: 0.8mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      border: 0.25mm solid rgba(255,255,255,0.6);
+    }
+
+    .ar-tag-box img {
+      width: 12.2mm;
+      height: 12.2mm;
+      display: block;
+      image-rendering: pixelated;
+    }
+
+    /* 4:3 Artwork Box — 100% UNOBSTRUCTED (zero overlays inside!) */
     .art-area {
-      position: absolute;
-      top: 2mm;
-      left: 2mm;
-      width: 55mm;
-      height: 38mm;
+      width: 100%;
+      height: 39.2mm;
+      flex-shrink: 0;
       border-radius: 1.2mm;
       overflow: hidden;
       background: #080a0f;
-      border: 0.35mm solid rgba(255,255,255,0.2);
+      border: 0.35mm solid rgba(255,255,255,0.22);
+    }
+
+    .tcg-card.is-energy .art-area {
+      height: 36.2mm;
     }
 
     .art-area img {
@@ -236,145 +376,10 @@
       display: block;
     }
 
-    /* Area 1: Top-left vertical info column (14mm x 28mm) */
-    .info-col {
-      position: absolute;
-      top: 2.5mm;
-      left: 2.5mm;
-      width: 13.5mm;
-      height: 27.5mm;
-      z-index: 10;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      padding: 1mm 0.5mm;
-      background: rgba(12, 15, 22, 0.84);
-      border: 0.4mm solid var(--el-color);
-      border-radius: 1.5mm;
-    }
-
-    body.ink-saver .info-col {
-      background: rgba(255, 255, 255, 0.92);
-    }
-
-    .cost-num {
-      font-size: 13pt;
-      font-weight: 900;
-      line-height: 1;
-      color: #fff;
-      text-shadow: 0 0.4mm 1mm rgba(0,0,0,0.8);
-    }
-    body.ink-saver .cost-num {
-      color: #111;
-      text-shadow: none;
-    }
-
-    .el-icon-wrap {
-      width: 8mm;
-      height: 8mm;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .lvl-pill {
-      font-size: 5pt;
-      font-weight: 800;
-      background: var(--el-color);
-      color: #fff;
-      padding: 0.5mm 1mm;
-      border-radius: 1mm;
-      text-align: center;
-      line-height: 1.15;
-      width: 100%;
-      white-space: nowrap;
-    }
-
-    .neutral-hint {
-      font-size: 4.2pt;
-      color: #dce4f2;
-      line-height: 1;
-      text-align: center;
-    }
-    body.ink-saver .neutral-hint { color: #333; }
-
-    /* Area 2: Top-right AR micro-tag (10mm x 10mm with 1.5mm white quiet zone) */
-    .ar-tag-box {
-      position: absolute;
-      top: 2mm;
-      right: 2mm;
-      width: 13mm; /* 10mm tag + 1.5mm quiet zone on each side */
-      height: 13mm;
-      padding: 1.5mm;
-      background: #ffffff;
-      border-radius: 1mm;
-      z-index: 12;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 0.4mm 1.5mm rgba(0,0,0,0.45);
-    }
-
-    .ar-tag-box img {
-      width: 10mm;
-      height: 10mm;
-      display: block;
-      image-rendering: pixelated;
-    }
-
-    /* Area 4: Title bar (55mm x 7mm) */
-    .title-bar {
-      position: absolute;
-      top: 40.5mm;
-      left: 2mm;
-      width: 55mm;
-      height: 6.8mm;
-      background: linear-gradient(90deg, var(--el-color) 0%, rgba(20, 24, 34, 0.94) 80%);
-      border-radius: 1mm;
-      padding: 0 2mm;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      color: #fff;
-    }
-
-    body.ink-saver .title-bar {
-      background: #f0f2f7;
-      border: 0.4mm solid var(--el-color);
-      color: #111;
-    }
-
-    .card-name {
-      font-size: 8.6pt;
-      font-weight: 900;
-      letter-spacing: 0.15mm;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .card-type {
-      font-size: 6pt;
-      font-weight: 700;
-      padding: 0.5mm 1.4mm;
-      border-radius: 0.8mm;
-      background: rgba(0,0,0,0.45);
-      color: #fff;
-      white-space: nowrap;
-    }
-    body.ink-saver .card-type {
-      background: var(--el-color);
-      color: #fff;
-    }
-
-    /* Area 5: Effect box (55mm x 20mm) */
+    /* Effect box (rebalanced to fit multi-line text with zero clipping) */
     .effect-box {
-      position: absolute;
-      top: 48mm;
-      left: 2mm;
-      width: 55mm;
-      height: 22mm;
+      flex: 1;
+      min-height: 0;
       background: rgba(255,255,255,0.06);
       border: 0.3mm solid rgba(255,255,255,0.18);
       border-radius: 1.2mm;
@@ -389,59 +394,67 @@
     }
 
     .effect-main {
-      padding: 1.2mm 1.6mm;
+      padding: 1mm 1.4mm;
       flex: 1;
-      font-size: 6.1pt;
-      line-height: 1.32;
+      font-size: 5.75pt;
+      line-height: 1.28;
       overflow: hidden;
     }
 
     .kw-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.8mm;
-      margin-bottom: 0.8mm;
+      gap: 0.7mm;
+      margin-bottom: 0.65mm;
     }
 
     .kw-pill {
-      font-size: 5.2pt;
+      font-size: 4.9pt;
       font-weight: 800;
-      padding: 0.2mm 1.2mm;
-      border-radius: 0.8mm;
+      padding: 0.2mm 1.1mm;
+      border-radius: 0.7mm;
       background: var(--el-color);
       color: #fff;
+      line-height: 1.15;
     }
 
     .trigger-strip {
-      height: 6mm;
+      min-height: 5.4mm;
       background: #f5c518;
       color: #111111;
-      border-top: 0.4mm solid #111;
-      padding: 0.5mm 1.4mm;
-      font-size: 5.5pt;
+      border-top: 0.35mm solid #111;
+      padding: 0.45mm 1.2mm;
+      font-size: 5.15pt;
       font-weight: 800;
       display: flex;
       align-items: center;
       gap: 1mm;
-      line-height: 1.15;
+      line-height: 1.12;
+      flex-shrink: 0;
     }
 
-    /* Area 6: Bottom-left combat stats (24mm x 11mm) */
-    .stats-box {
-      position: absolute;
-      bottom: 2mm;
-      left: 2mm;
-      width: 26mm;
-      height: 10.5mm;
+    /* Bottom Stat Row (ATK / HP / card code / Guard shield) */
+    .bottom-row {
+      height: 8.6mm;
+      flex-shrink: 0;
       display: flex;
       align-items: center;
-      gap: 1.5mm;
+      justify-content: space-between;
+      gap: 1.2mm;
+    }
+
+    .stats-box {
+      width: 24.5mm;
+      height: 8.4mm;
+      display: flex;
+      align-items: center;
+      gap: 1.2mm;
     }
 
     .stat-badge {
       flex: 1;
-      height: 9.5mm;
-      border-radius: 1.4mm;
+      height: 8.4mm;
+      border-radius: 1.3mm;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -449,61 +462,55 @@
       color: #fff;
       font-weight: 900;
       line-height: 1;
-      border: 0.35mm solid rgba(255,255,255,0.4);
+      border: 0.3mm solid rgba(255,255,255,0.4);
     }
 
     .stat-atk { background: linear-gradient(135deg, #e0432d, #a82315); }
     .stat-hp  { background: linear-gradient(135deg, #1b998b, #0e635a); }
-    .stat-lbl { font-size: 4.4pt; opacity: 0.9; letter-spacing: 0.2mm; }
-    .stat-val { font-size: 11pt; margin-top: 0.3mm; }
+    .stat-lbl { font-size: 4.1pt; opacity: 0.92; letter-spacing: 0.15mm; }
+    .stat-val { font-size: 9.8pt; margin-top: 0.25mm; }
 
-    /* Area 7: Bottom-right Guard shield (13mm x 11mm) */
+    .card-code {
+      flex: 1;
+      text-align: center;
+      font-size: 4.3pt;
+      color: rgba(255,255,255,0.58);
+      font-family: ui-monospace, Consolas, monospace;
+      white-space: nowrap;
+      align-self: flex-end;
+      padding-bottom: 0.4mm;
+    }
+    body.ink-saver .card-code { color: #666; }
+
     .guard-box {
-      position: absolute;
-      bottom: 2mm;
-      right: 2mm;
-      width: 13mm;
-      height: 10.5mm;
+      width: 12.2mm;
+      height: 8.4mm;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       background: linear-gradient(180deg, #2b82d4, #144d8a);
-      border: 0.4mm solid #8cc8ff;
-      border-radius: 1.5mm 1.5mm 4mm 4mm;
+      border: 0.35mm solid #8cc8ff;
+      border-radius: 1.3mm 1.3mm 3.4mm 3.4mm;
       color: #fff;
       line-height: 1;
+      flex-shrink: 0;
     }
 
-    .guard-lbl { font-size: 4.2pt; font-weight: 700; }
-    .guard-val { font-size: 9.5pt; font-weight: 900; }
-
-    .card-code {
-      position: absolute;
-      bottom: 0.4mm;
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 4.2pt;
-      color: rgba(255,255,255,0.55);
-      font-family: ui-monospace, Consolas, monospace;
-      white-space: nowrap;
-    }
-    body.ink-saver .card-code { color: #666; }
+    .guard-lbl { font-size: 3.9pt; font-weight: 700; }
+    .guard-val { font-size: 8.6pt; font-weight: 900; }
 
     /* Energy Card (tag_id 100) Special Bottom 12mm Strip */
     .energy-strip {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 12mm;
+      height: 11.6mm;
+      flex-shrink: 0;
+      margin: 0 -1.3mm -1.2mm;
       background: linear-gradient(90deg, #1b2838 0%, #2b3f57 60%, #1b2838 100%);
       border-top: 0.6mm solid #67e8f9;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 3mm;
-      z-index: 16;
+      padding: 0 2.6mm;
     }
 
     body.ink-saver .energy-strip {
@@ -513,7 +520,7 @@
     }
 
     .energy-strip-text {
-      font-size: 9.5pt;
+      font-size: 9.2pt;
       font-weight: 900;
       color: #67e8f9;
       letter-spacing: 0.3mm;
@@ -521,26 +528,26 @@
     body.ink-saver .energy-strip-text { color: #0e4a6b; }
 
     .energy-strip-sub {
-      font-size: 5pt;
+      font-size: 4.8pt;
       color: #cbd5e1;
       display: block;
     }
     body.ink-saver .energy-strip-sub { color: #334155; }
 
     .energy-mini-tag {
-      width: 10mm;
-      height: 10mm;
+      width: 9.8mm;
+      height: 9.8mm;
       background: #fff;
-      padding: 1mm;
-      border-radius: 0.8mm;
+      border-radius: 0.6mm;
       display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
     }
 
     .energy-mini-tag img {
-      width: 8mm;
-      height: 8mm;
+      width: 9.8mm;
+      height: 9.8mm;
       display: block;
       image-rendering: pixelated;
     }
@@ -716,16 +723,17 @@
       const isEnergy = card.tag_id === 100;
       const isUnit = card.type === 'unit';
 
-      let lvlText = TYPE_LABELS[card.type] || card.type;
+      let lvlPillHtml = '';
       if (isUnit) {
-        lvlText = card.evo_cost != null ? `Lv.${card.level}｜進${card.evo_cost}` : `Lv.${card.level}`;
+        const lvlText = card.evo_cost != null ? `Lv.${card.level}｜進${card.evo_cost}` : `Lv.${card.level}`;
+        lvlPillHtml = `<span class="lvl-pill">${lvlText}</span>`;
       }
 
       const neutralLv1Hint = (card.element === 'neutral' && card.level === 1)
-        ? `<div class="neutral-hint">可化陰/陽</div>` : '';
+        ? `<span class="neutral-hint">可化陰/陽</span>` : '';
 
-      const genArrowHtml = genEl
-        ? `<div class="gen-arrow" style="background:${el.hex}">生→${genEl.zh}</div>` : '';
+      const genBadgeHtml = genEl
+        ? `<span class="gen-badge">生→${genEl.zh}</span>` : '';
 
       const kwHtml = (card.keywords && card.keywords.length)
         ? `<div class="kw-row">${card.keywords.map(k => `<span class="kw-pill">${k}</span>`).join('')}</div>` : '';
@@ -737,13 +745,13 @@
         <div class="stats-box">
           <div class="stat-badge stat-atk"><span class="stat-lbl">⚔ ATK</span><span class="stat-val">${card.atk}</span></div>
           <div class="stat-badge stat-hp"><span class="stat-lbl">♥ HP</span><span class="stat-val">${card.hp}</span></div>
-        </div>` : '';
+        </div>` : `<div style="width:2mm"></div>`;
 
       const guardHtml = (card.guard && card.guard > 0) ? `
         <div class="guard-box">
           <span class="guard-lbl">急防</span>
           <span class="guard-val">+${card.guard}</span>
-        </div>` : '';
+        </div>` : `<div style="width:12.2mm"></div>`;
 
       const energyStripHtml = isEnergy ? `
         <div class="energy-strip">
@@ -759,38 +767,45 @@
       const elSvg = (ELEMENT_SVGS[card.element] || ELEMENT_SVGS.neutral)(el.hex);
 
       return `
-        <div class="tcg-card el-${card.element}" style="--el-color:${el.hex}">
+        <div class="tcg-card el-${card.element}${isEnergy ? ' is-energy' : ''}" style="--el-color:${el.hex}">
           <span class="crop-mark crop-tl"></span><span class="crop-mark crop-tr"></span>
           <span class="crop-mark crop-bl"></span><span class="crop-mark crop-br"></span>
           <div class="card-frame">
-            ${genArrowHtml}
+            <div class="card-header">
+              <div class="header-left">
+                <div class="header-row1">
+                  <span class="cost-num">${card.cost}</span>
+                  <span class="el-icon-wrap">${elSvg}</span>
+                  <span class="card-name">${card.name_zh}</span>
+                </div>
+                <div class="header-row2">
+                  <span class="card-type">${TYPE_LABELS[card.type] || card.type}</span>
+                  ${lvlPillHtml}
+                  ${genBadgeHtml}
+                  ${neutralLv1Hint}
+                </div>
+              </div>
+              <div class="ar-tag-box">
+                <img src="../assets/tags/tag36h11_${card.tag_id}.svg" alt="tag ${card.tag_id}" />
+              </div>
+            </div>
             <div class="art-area">
               <img src="../${card.image_path}" alt="${card.name_en}" />
             </div>
-            <div class="info-col">
-              <div class="cost-num">${card.cost}</div>
-              <div class="el-icon-wrap">${elSvg}</div>
-              <div class="lvl-pill">${lvlText}</div>
-              ${neutralLv1Hint}
-            </div>
-            <div class="ar-tag-box">
-              <img src="../assets/tags/tag36h11_${card.tag_id}.svg" alt="tag ${card.tag_id}" />
-            </div>
-            <div class="title-bar">
-              <span class="card-name">${card.name_zh}</span>
-              <span class="card-type">${TYPE_LABELS[card.type] || card.type}</span>
-            </div>
-            <div class="effect-box" style="${isEnergy ? 'height:17mm;' : ''}">
+            <div class="effect-box">
               <div class="effect-main">
                 ${kwHtml}
                 <div>${card.effect_zh}</div>
               </div>
               ${triggerHtml}
             </div>
-            ${statsHtml}
-            ${guardHtml}
-            ${energyStripHtml}
-            ${!isEnergy ? `<div class="card-code">${card.id} · #${card.tag_id}</div>` : ''}
+            ${isEnergy ? energyStripHtml : `
+              <div class="bottom-row">
+                ${statsHtml}
+                <span class="card-code">${card.id} · #${card.tag_id}</span>
+                ${guardHtml}
+              </div>
+            `}
           </div>
         </div>
       `;

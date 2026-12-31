@@ -1,5 +1,6 @@
 # Exclude local/dev/config files from Cloudflare Workers Static Assets
 .venv
+dist_pages
 .git
 .gitignore
 .assetsignore

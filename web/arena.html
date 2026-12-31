@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aether Sync (裂界共鳴) — v2.3c Battle Arena</title>
+  <link rel="stylesheet" href="./css/arena.css" />
+</head>
+<body>
+  <div class="arena-app">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-title">
+        <span>⚔️ 裂界共鳴 Battle Arena</span>
+        <span class="badge-pill">v2.3c Locked</span>
+        <span id="mode-badge" style="font-size:0.72rem;color:var(--muted)">Solo vs AI</span>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <button class="btn" id="btn-toggle-log">📜 Log</button>
+        <button class="btn" id="btn-open-lobby">🎮 New Match</button>
+        <a class="btn" href="./index.html" style="text-decoration:none">📷 WebAR</a>
+      </div>
+    </header>
+
+    <!-- Opponent Status Strip -->
+    <section class="player-bar" id="opp-bar">
+      <div class="stat-chips">
+        <strong id="opp-name">對手</strong>
+        <span class="chip">🛡️ 護盾 <strong id="opp-shields">5</strong></span>
+        <span class="chip">💎 能量 <strong id="opp-energy">0/0</strong></span>
+        <span class="chip">⚡ 共鳴 <strong id="opp-sync">0</strong>/6</span>
+        <span class="chip">🃏 手牌 <strong id="opp-hand-cnt">5</strong>｜牌庫 <strong id="opp-deck-cnt">30</strong></span>
+      </div>
+      <div class="stat-chips">
+        <span class="chip form-badge" id="opp-form" style="display:none"></span>
+        <button class="btn danger" id="btn-attack-shield" style="display:none">⚔️ 直擊對手護盾</button>
+      </div>
+    </section>
+
+    <!-- Main Battlefield -->
+    <main class="battlefield">
+      <!-- TOP = OPPONENT -->
+      <section class="side-zone">
+        <div class="back-row">
+          <div class="trap-slots" id="opp-traps"></div>
+          <span style="font-size:0.7rem;color:var(--muted)">對手後排戰術格（面朝下隱藏）</span>
+        </div>
+        <div class="lanes-wrap" id="opp-lanes"></div>
+      </section>
+
+      <!-- CENTER DIVIDER & ACTION BAR -->
+      <section class="center-divider">
+        <div class="stat-chips">
+          <strong id="turn-label" style="color:var(--gold)">第 1 回合</strong>
+          <span class="chip" id="field-chip">🌌 領域：無</span>
+          <span id="hint-label" style="color:var(--cyan);font-size:0.72rem">點選下方手牌召喚，或點選己方戰靈操作</span>
+        </div>
+        <div class="stat-chips">
+          <button class="btn" id="btn-swap">⇄ 戰術換陣</button>
+          <button class="btn yin" id="btn-overdrive">⚡ 裂界超頻 (4)</button>
+          <button class="btn primary" id="btn-end-turn">結束回合 ▶</button>
+        </div>
+      </section>
+
+      <!-- BOTTOM = YOU -->
+      <section class="side-zone">
+        <div class="lanes-wrap" id="my-lanes"></div>
+        <div class="back-row">
+          <div class="trap-slots" id="my-traps"></div>
+          <div class="stat-chips">
+            <span class="chip form-badge" id="my-form" style="display:none"></span>
+            <button class="btn" id="btn-cancel-select" style="display:none">✕ 取消選擇</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Your Status Strip -->
+    <section class="player-bar" id="my-bar">
+      <div class="stat-chips">
+        <strong id="my-name">你</strong>
+        <span class="chip">🛡️ 護盾 <strong id="my-shields">5</strong></span>
+        <span class="chip">💎 能量 <strong id="my-energy">0/0</strong></span>
+        <span class="chip">⚡ 共鳴 <strong id="my-sync">0</strong>/6</span>
+        <span class="chip">🃏 牌庫 <strong id="my-deck-cnt">30</strong>｜棄牌 <strong id="my-disc-cnt">0</strong></span>
+      </div>
+      <div class="stat-chips" id="selected-hand-actions" style="display:none">
+        <button class="btn primary" id="btn-act-summon">正面打出</button>
+        <button class="btn yin" id="btn-act-ambush" style="display:none">🌑 潛伏召喚 (1費)</button>
+        <button class="btn" id="btn-act-inspect">🔍 詳情</button>
+      </div>
+    </section>
+
+    <!-- Your Hand Tray -->
+    <section class="hand-tray" id="my-hand"></section>
+  </div>
+
+  <!-- Collapsible Battle Log Drawer -->
+  <aside class="log-drawer" id="log-drawer">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <strong style="font-size:0.8rem">📜 對戰紀錄（Battle Log）</strong>
+      <button class="btn" id="btn-close-log">✕</button>
+    </div>
+    <div class="log-list" id="log-list"></div>
+  </aside>
+
+  <!-- Match Setup Lobby Modal -->
+  <div class="overlay open" id="lobby-overlay">
+    <div class="modal-card">
+      <h2>⚔️ 裂界共鳴 — 無實卡雙人對戰場 (v2.3c)</h2>
+      <p style="margin:0;font-size:0.78rem;color:var(--muted)">
+        完整移植 v2.3c 六大陣型（五行三才／純陰／純陽／太極兩儀／太極三才／無三才簡化規則＋過熱上限）與 4 副 40 張內建牌組。
+      </p>
+
+      <div class="mode-tabs" id="lobby-modes">
+        <button class="btn active" data-mode="ai">🤖 Solo vs AI</button>
+        <button class="btn" data-mode="online">🌐 Online Room</button>
+        <button class="btn" data-mode="hotseat">📱 Local Hotseat</button>
+      </div>
+
+      <label>Player A（先手）牌組
+        <select id="sel-deck-a">
+          <option value="A">Deck A｜入門・五行強攻（木/火/土/陽）</option>
+          <option value="B">Deck B｜入門・陰影控場（陰/金/水）</option>
+          <option value="C">Deck C｜進階・四象連生（木/火/土/金）</option>
+          <option value="D" selected>Deck D｜進階・太極無相（陰/陽/無/水）</option>
+        </select>
+      </label>
+
+      <label>Player B（後手 / AI）牌組
+        <select id="sel-deck-b">
+          <option value="A">Deck A｜入門・五行強攻（木/火/土/陽）</option>
+          <option value="B">Deck B｜入門・陰影控場（陰/金/水）</option>
+          <option value="C" selected>Deck C｜進階・四象連生（木/火/土/金）</option>
+          <option value="D">Deck D｜進階・太極無相（陰/陽/無/水）</option>
+        </select>
+      </label>
+
+      <div id="online-options" style="display:none;flex-direction:column;gap:8px;padding:10px;background:rgba(255,255,255,0.04);border-radius:8px">
+        <div id="firebase-notice" style="font-size:0.74rem;color:var(--gold)"></div>
+        <label>4 位房間代碼（Room Code）
+          <input id="inp-room-code" maxlength="4" value="2308" />
+        </label>
+        <label>你的身份
+          <select id="sel-online-side">
+            <option value="0">Player A（房主 / 先手）</option>
+            <option value="1">Player B（加入 / 後手）</option>
+          </select>
+        </label>
+      </div>
+
+      <button class="btn primary" id="btn-start-match" style="padding:10px;font-size:0.9rem">🚀 開始對戰</button>
+    </div>
+  </div>
+
+  <!-- Card Inspector Modal -->
+  <div class="overlay" id="inspect-overlay">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 id="inspect-title"></h3>
+        <button class="btn" id="btn-close-inspect">✕</button>
+      </div>
+      <img id="inspect-img" class="inspect-art" src="" alt="" />
+      <div id="inspect-stats" style="font-size:0.82rem;color:var(--gold);font-weight:700"></div>
+      <div id="inspect-effect" style="font-size:0.82rem;line-height:1.5"></div>
+      <div id="inspect-trigger" style="font-size:0.78rem;padding:6px 8px;border-radius:6px;background:rgba(245,197,24,0.18);color:#fde047;display:none"></div>
+    </div>
+  </div>
+
+  <!-- Overdrive Choice Modal -->
+  <div class="overlay" id="overdrive-overlay">
+    <div class="modal-card">
+      <h3>⚡ 裂界超頻（消耗 4 點共鳴分）</h3>
+      <button class="btn primary" data-od="1">1. 戰術補給：抽 1 張牌 ＋ 直立 1 能量</button>
+      <button class="btn danger" data-od="2">2. 極限突破：本回合己方全場戰靈 ATK +1</button>
+      <button class="btn gold" data-od="3">3. 生生不息：1 隻戰靈回 2 HP ＋ 額外 1 次換陣</button>
+      <button class="btn" id="btn-close-od">取消</button>
+    </div>
+  </div>
+
+  <!-- Combat Defense (Intercept / 急防) Modal -->
+  <div class="overlay" id="defense-overlay">
+    <div class="modal-card">
+      <h3>🛡️ 防守反應窗口（攔截 / 急防）</h3>
+      <p id="defense-desc" style="margin:0;font-size:0.82rem;color:var(--muted)"></p>
+      <div id="defense-options" style="display:flex;flex-direction:column;gap:6px"></div>
+      <button class="btn" id="btn-defense-pass">不發動（直接結算傷害）</button>
+    </div>
+  </div>
+
+  <!-- Hotseat Privacy Curtain -->
+  <div class="overlay" id="curtain-overlay">
+    <div class="modal-card curtain" id="curtain-card">
+      <h2>🔒 交換玩家</h2>
+      <p id="curtain-text" style="font-size:0.95rem;color:var(--gold);font-weight:700">請交給下一位玩家 — 點擊顯示手牌</p>
+      <button class="btn primary" style="padding:10px">👁 點擊顯示手牌</button>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div class="overlay" id="gameover-overlay">
+    <div class="modal-card" style="text-align:center">
+      <h2 id="gameover-title">🏆 勝利！</h2>
+      <p id="gameover-desc" style="color:var(--muted);margin:0"></p>
+      <button class="btn primary" id="btn-rematch" style="padding:10px">🔄 再來一局</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/arena-app.js"></script>
+</body>
+</html>

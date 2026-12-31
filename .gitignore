@@ -1,6 +1,7 @@
-# Local Python virtual environment (do not push to GitHub / Cloudflare Pages)
+# Local Python virtual environment & prebuilt bundle (do not duplicate assets on GitHub)
 .venv/
 venv/
+dist_pages/
 __pycache__/
 *.pyc
 *.pyo
