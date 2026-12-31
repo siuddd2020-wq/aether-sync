@@ -3,12 +3,19 @@
  * Supports: Solo vs AI, Online 2-Player Room (Firestore / BroadcastChannel fallback), Local Hotseat
  */
 import { ArenaEngine, ELEMENT_INFO, FORMATION_LABELS } from './arena-engine.js';
-import { createRoomSyncClient, isFirebaseConfigured } from './firebase-config.js';
+import { createRoomSyncClient, checkRoomDocOnce, isFirebaseConfigured } from './firebase-config.js';
+
+const ACTIVE_ROOM_STORAGE_KEY = 'aether_sync_arena_active_room';
 
 let engine = null;
 let playMode = 'ai';       // 'ai' | 'online' | 'hotseat'
 let localSeat = 0;         // 0 or 1 (in hotseat, tracks current active player)
 let syncClient = null;
+let stateVersion = 0;
+let onlineMatchStarted = false;
+let coinBannerTimer = null;
+let savedReconnectInfo = null;
+let voluntaryRoomExit = false;
 
 // Interactive UI selection state
 let selectedHandIdx = null;
@@ -17,6 +24,87 @@ let swapSelecting = false;
 let swapFirstLane = null;
 let ambushIntent = false;
 let aiBusy = false;
+
+function saveActiveOnlineRoom(roomCode, side) {
+  try {
+    localStorage.setItem(
+      ACTIVE_ROOM_STORAGE_KEY,
+      JSON.stringify({ roomCode, side: side === 1 ? 1 : 0, savedAt: Date.now() })
+    );
+  } catch { /* ignore */ }
+}
+
+function loadActiveOnlineRoom() {
+  try {
+    const raw = localStorage.getItem(ACTIVE_ROOM_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !/^\d{4}$/.test(String(parsed.roomCode || ''))) return null;
+    return { roomCode: String(parsed.roomCode), side: parsed.side === 1 ? 1 : 0 };
+  } catch {
+    return null;
+  }
+}
+
+function clearActiveOnlineRoom() {
+  savedReconnectInfo = null;
+  try { localStorage.removeItem(ACTIVE_ROOM_STORAGE_KEY); } catch { /* ignore */ }
+  const box = document.getElementById('reconnect-box');
+  if (box) box.style.display = 'none';
+}
+
+function randomFourDigitCode() {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+function buildInviteLink(code) {
+  const digits = String(code || '2308').replace(/\D/g, '').padStart(4, '0').slice(0, 4);
+  return `${window.location.origin}${window.location.pathname}?room=${digits}`;
+}
+
+function updateEndRoomButton() {
+  const btn = document.getElementById('btn-end-room');
+  if (!btn) return;
+  btn.style.display = (playMode === 'online' && syncClient && onlineMatchStarted) ? 'inline-block' : 'none';
+}
+
+function applyUrlRoomInvite() {
+  const params = new URLSearchParams(window.location.search);
+  const rawRoom = (params.get('room') || '').trim();
+  if (!/^\d{4}$/.test(rawRoom)) return false;
+
+  playMode = 'online';
+  document.querySelectorAll('#lobby-modes .btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === 'online');
+  });
+  document.getElementById('sel-online-side').value = '1';
+  document.getElementById('inp-room-code').value = rawRoom;
+  updateLobbyUI();
+
+  const fbNotice = document.getElementById('firebase-notice');
+  fbNotice.textContent = `🔗 已透過邀請連結自動帶入房間 #${rawRoom}（Player B 訪客），選好你的牌組即可加入對戰！`;
+  return true;
+}
+
+async function checkPendingReconnect() {
+  const saved = loadActiveOnlineRoom();
+  if (!saved) return;
+  const docData = await checkRoomDocOnce(saved.roomCode);
+  if (docData && (docData.status === 'playing' || docData.status === 'lobby')) {
+    savedReconnectInfo = { ...saved, status: docData.status };
+    const sideLabel = saved.side === 0 ? 'Player A' : 'Player B';
+    const stateLabel = docData.status === 'playing' ? '對戰進行中' : '等待開局中';
+    document.getElementById('reconnect-info').textContent =
+      `偵測到未結束的聯機房間 #${saved.roomCode}（${sideLabel} · ${stateLabel}）`;
+    document.getElementById('btn-reconnect-room').textContent =
+      docData.status === 'playing'
+        ? `🔄 恢復房間 #${saved.roomCode} 對戰`
+        : `🔄 恢復房間 #${saved.roomCode} 等待大廳`;
+    document.getElementById('reconnect-box').style.display = 'flex';
+  } else {
+    clearActiveOnlineRoom();
+  }
+}
 
 async function init() {
   const res = await fetch('../data/cards.json');
@@ -30,7 +118,9 @@ async function init() {
     : 'ℹ️ 尚未設定 web/js/firebase-config.js 的 Firebase 金鑰，自動啟用「本機雙分頁即時同步（Local Demo）」模式。';
 
   wireEvents();
+  applyUrlRoomInvite();
   renderAll();
+  await checkPendingReconnect();
 }
 
 function getPerspectiveSeat() {
@@ -50,9 +140,46 @@ function clearSelections() {
   ambushIntent = false;
 }
 
-async function publishOnlineState() {
+async function publishOnlineState(extra = {}) {
   if (playMode === 'online' && syncClient) {
-    await syncClient.publishPublic({ arenaState: engine.exportState(), senderSeat: localSeat });
+    stateVersion += 1;
+    await syncClient.publishPublic({
+      arenaState: engine.exportState(),
+      senderSeat: localSeat,
+      stateVersion,
+      firstPlayer: engine.firstPlayerIdx === 1 ? 'B' : 'A',
+      ...extra
+    });
+  }
+}
+
+function showCoinBanner(text) {
+  const el = document.getElementById('coin-banner');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(coinBannerTimer);
+  coinBannerTimer = setTimeout(() => el.classList.remove('show'), 4200);
+}
+
+function resolveFirstPlayer(turnOrderMode) {
+  if (turnOrderMode === 'A') return { firstIdx: 0, wasRandom: false };
+  if (turnOrderMode === 'B') return { firstIdx: 1, wasRandom: false };
+  return { firstIdx: Math.random() < 0.5 ? 0 : 1, wasRandom: true };
+}
+
+function updateLobbyUI() {
+  const isOnline = playMode === 'online';
+  const side = Number(document.getElementById('sel-online-side').value);
+  document.getElementById('local-deck-options').style.display = isOnline ? 'none' : 'flex';
+  document.getElementById('online-options').style.display = isOnline ? 'flex' : 'none';
+  // In Online mode, only Host (Player A) configures Turn Order
+  document.getElementById('turn-order-wrap').style.display = (!isOnline || side === 0) ? 'flex' : 'none';
+  const startBtn = document.getElementById('btn-start-match');
+  if (!isOnline) {
+    startBtn.textContent = '🚀 開始對戰';
+  } else {
+    startBtn.textContent = side === 0 ? '🏠 建立房間並鎖定牌組' : '✅ 準備就緒 / 加入對戰';
   }
 }
 
@@ -140,9 +267,12 @@ function renderAll() {
       engine.winner === meIdx ? '🏆 你獲勝了！' : `💀 ${engine.players[engine.winner].name} 獲勝`;
     document.getElementById('gameover-desc').textContent = `${engine.endReason}（共 ${engine.turn} 回合）`;
     goOverlay.classList.add('open');
+    if (playMode === 'online') clearActiveOnlineRoom();
   } else {
     goOverlay.classList.remove('open');
   }
+
+  updateEndRoomButton();
 }
 
 function renderTrapSlots(elId, p, isMine) {
@@ -521,19 +651,119 @@ function wireEvents() {
       document.querySelectorAll('#lobby-modes .btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       playMode = btn.dataset.mode;
-      document.getElementById('online-options').style.display = playMode === 'online' ? 'flex' : 'none';
+      document.getElementById('lobby-wait-box').style.display = 'none';
+      updateLobbyUI();
     });
   });
 
+  document.getElementById('sel-online-side').addEventListener('change', updateLobbyUI);
+  updateLobbyUI();
+
+  document.getElementById('btn-rand-room').addEventListener('click', () => {
+    document.getElementById('inp-room-code').value = randomFourDigitCode();
+    document.getElementById('lobby-wait-box').style.display = 'none';
+  });
+
+  document.getElementById('btn-copy-room').addEventListener('click', async () => {
+    const code = (document.getElementById('inp-room-code').value.trim().replace(/\D/g, '') || '2308').padStart(4, '0').slice(0, 4);
+    const inviteUrl = buildInviteLink(code);
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      document.getElementById('lobby-wait-status').textContent =
+        `📋 已複製邀請連結（?room=${code}），傳給朋友點開選牌即可開戰！`;
+    } catch {
+      document.getElementById('lobby-wait-status').textContent = `邀請連結：${inviteUrl}`;
+    }
+  });
+
+  document.getElementById('btn-cancel-wait').addEventListener('click', async () => {
+    voluntaryRoomExit = true;
+    if (syncClient) {
+      if (localSeat === 0 && !onlineMatchStarted && typeof syncClient.deleteRoom === 'function') {
+        await syncClient.deleteRoom();
+      }
+      syncClient.destroy();
+      syncClient = null;
+    }
+    onlineMatchStarted = false;
+    clearActiveOnlineRoom();
+    updateEndRoomButton();
+    document.getElementById('lobby-wait-box').style.display = 'none';
+    document.getElementById('btn-start-match').disabled = false;
+    voluntaryRoomExit = false;
+  });
+
+  document.getElementById('btn-dismiss-reconnect').addEventListener('click', () => {
+    clearActiveOnlineRoom();
+  });
+
+  document.getElementById('btn-reconnect-room').addEventListener('click', async () => {
+    if (!savedReconnectInfo) return;
+    const { roomCode, side } = savedReconnectInfo;
+    playMode = 'online';
+    document.querySelectorAll('#lobby-modes .btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mode === 'online');
+    });
+    document.getElementById('sel-online-side').value = String(side);
+    document.getElementById('inp-room-code').value = roomCode;
+    updateLobbyUI();
+    await connectOnlineRoom(roomCode, side, { isReconnect: true });
+  });
+
+  document.getElementById('btn-end-room').addEventListener('click', () => {
+    if (!syncClient) return;
+    document.getElementById('surrender-desc').textContent =
+      `確認要投降並結束房間 #${syncClient.roomCode} 嗎？此操作會刪除雲端房間文件、清除重連紀錄並結束目前聯機對局。`;
+    document.getElementById('surrender-overlay').classList.add('open');
+  });
+
+  document.getElementById('btn-cancel-surrender').addEventListener('click', () => {
+    document.getElementById('surrender-overlay').classList.remove('open');
+  });
+
+  document.getElementById('btn-confirm-surrender').addEventListener('click', async () => {
+    document.getElementById('surrender-overlay').classList.remove('open');
+    const closedCode = syncClient ? syncClient.roomCode : '';
+    voluntaryRoomExit = true;
+    if (syncClient) {
+      if (typeof syncClient.deleteRoom === 'function') {
+        await syncClient.deleteRoom();
+      }
+      syncClient.destroy();
+      syncClient = null;
+    }
+    onlineMatchStarted = false;
+    clearSelections();
+    clearActiveOnlineRoom();
+    updateEndRoomButton();
+    document.getElementById('gameover-overlay').classList.remove('open');
+    document.getElementById('lobby-wait-box').style.display = 'none';
+    document.getElementById('btn-start-match').disabled = false;
+    document.getElementById('lobby-overlay').classList.add('open');
+    if (closedCode) showCoinBanner(`🏳️ 已投降並關閉房間 #${closedCode}`);
+    voluntaryRoomExit = false;
+  });
+
   document.getElementById('btn-open-lobby').addEventListener('click', () => {
+    document.getElementById('lobby-wait-box').style.display = 'none';
+    document.getElementById('btn-start-match').disabled = false;
     document.getElementById('lobby-overlay').classList.add('open');
   });
 
-  document.getElementById('btn-start-match').addEventListener('click', async () => {
-    const deckA = document.getElementById('sel-deck-a').value;
-    const deckB = document.getElementById('sel-deck-b').value;
+  async function connectOnlineRoom(code, side, opts = {}) {
+    const isReconnect = Boolean(opts.isReconnect);
+    const turnOrderMode = document.getElementById('sel-turn-order').value || 'random';
+    const myDeck = document.getElementById('sel-my-deck').value;
+    const waitBox = document.getElementById('lobby-wait-box');
+    const waitStatus = document.getElementById('lobby-wait-status');
+    const waitActions = document.getElementById('lobby-wait-actions');
+    const startBtn = document.getElementById('btn-start-match');
+
     clearSelections();
     aiBusy = false;
+    onlineMatchStarted = false;
+    stateVersion = 0;
+    localSeat = side;
 
     if (syncClient) {
       if (engine.winner !== null && typeof syncClient.deleteRoom === 'function') {
@@ -543,51 +773,220 @@ function wireEvents() {
       syncClient = null;
     }
 
-    if (playMode === 'ai') {
-      localSeat = 0;
-      engine.reset(deckA, deckB, ['你', '電腦 AI']);
-      document.getElementById('mode-badge').textContent = `Solo vs AI (${deckA} vs ${deckB})`;
-    } else if (playMode === 'hotseat') {
-      localSeat = 0;
-      engine.reset(deckA, deckB, ['玩家 A', '玩家 B']);
-      document.getElementById('mode-badge').textContent = `Hotseat (${deckA} vs ${deckB})`;
-    } else {
-      const code = (document.getElementById('inp-room-code').value.trim().replace(/\D/g, '') || '2308').padStart(4, '0').slice(0, 4);
-      localSeat = Number(document.getElementById('sel-online-side').value);
-      engine.reset(deckA, deckB, ['玩家 A', '玩家 B']);
-      syncClient = await createRoomSyncClient(
-        code,
-        localSeat === 0 ? 'A' : 'B',
-        (remote) => {
-          if (remote?.arenaState && remote.senderSeat !== localSeat) {
-            engine.importState(remote.arenaState);
-            clearSelections();
-            renderAll();
-          }
-        },
-        { isFinished: () => engine && engine.winner !== null }
-      );
-      document.getElementById('mode-badge').textContent = `Online #${code} (${localSeat === 0 ? 'A' : 'B'} · ${syncClient.mode})`;
-
-      // Single-doc getDoc check for reconnect / Player B join
-      const existing = typeof syncClient.fetchRoom === 'function' ? await syncClient.fetchRoom() : null;
-      if (localSeat === 1 && existing?.arenaState && existing.status !== 'finished') {
-        engine.importState(existing.arenaState);
-        setHint(`已加入房間 #${code}，同步房主盤面完成！`);
-      } else if (localSeat === 0 && existing?.arenaState && existing.status === 'active') {
-        // Reconnecting host can overwrite with fresh match on Start Match click
-        await publishOnlineState();
-        setHint(`房間 #${code} 已建立，請對方輸入房號加入！`);
-      } else if (localSeat === 0) {
-        await publishOnlineState();
-        setHint(`房間 #${code} 已建立，等待 Player B 加入！`);
-      } else {
-        setHint(`等待房主（Player A）在房間 #${code} 開始對戰…`);
+    // Single-doc getDoc check BEFORE creating or joining
+    const existingBefore = await checkRoomDocOnce(code);
+    if (!isReconnect && side === 0) {
+      // Room Code Collision Guard: do NOT overwrite an active lobby or playing room
+      if (existingBefore && (existingBefore.status === 'lobby' || existingBefore.status === 'playing')) {
+        const stateText = existingBefore.status === 'playing' ? '對戰進行中' : '等待開局中';
+        waitBox.style.display = 'flex';
+        waitActions.style.display = 'none';
+        waitStatus.textContent = `⚠️ 房間 #${code} 已被佔用（${stateText}），請點「🎲 隨機」改用其他 4 位房號！`;
+        startBtn.disabled = false;
+        return;
       }
+    } else if (!existingBefore) {
+      if (isReconnect) {
+        clearActiveOnlineRoom();
+        waitBox.style.display = 'flex';
+        waitActions.style.display = 'none';
+        waitStatus.textContent = `⚠️ 房間 #${code} 已結束或被刪除，請建立新房間。`;
+      } else {
+        waitBox.style.display = 'flex';
+        waitActions.style.display = 'none';
+        waitStatus.textContent = `⚠️ 找不到房間 #${code}，請確認房主（Player A）已先建立房間。`;
+      }
+      startBtn.disabled = false;
+      return;
+    }
+    waitActions.style.display = 'flex';
+
+    let hostStartingLock = false;
+
+    const handleOnlineRoomDoc = async (docData) => {
+      if (!docData) return;
+
+      // 1. Both players ready in lobby -> Host (Player A) resolves coin flip ONCE and starts match
+      if (docData.status === 'lobby' && docData.lobby) {
+        const lb = docData.lobby;
+        if (localSeat === 0 && lb.hostReady && lb.guestReady && lb.deckB && !onlineMatchStarted && !hostStartingLock) {
+          hostStartingLock = true;
+          const modeSetting = lb.turnOrderMode || turnOrderMode || 'random';
+          const { firstIdx, wasRandom } = resolveFirstPlayer(modeSetting);
+          engine.reset(lb.deckA || myDeck, lb.deckB, ['玩家 A', '玩家 B'], firstIdx);
+          onlineMatchStarted = true;
+          saveActiveOnlineRoom(code, localSeat);
+          waitBox.style.display = 'none';
+          document.getElementById('reconnect-box').style.display = 'none';
+          startBtn.disabled = false;
+          document.getElementById('lobby-overlay').classList.remove('open');
+          document.getElementById('mode-badge').textContent = `Online #${code} (A · ${syncClient.mode})`;
+          await publishOnlineState({ turnOrderMode: modeSetting });
+          renderAll();
+          const firstName = firstIdx === 0 ? 'Player A' : 'Player B';
+          showCoinBanner(`${wasRandom ? '🎲 擲幣結果' : '⚔️ 先後手'}：${firstName} 先攻！`);
+          return;
+        }
+        if (localSeat === 0 && !lb.guestReady) {
+          waitStatus.textContent = `⏳ 房間 #${code} 已建立（你的牌組已鎖定 🔒）— 等待 Player B 加入…`;
+        } else if (localSeat === 1 && lb.guestReady) {
+          waitStatus.textContent = `✅ 已鎖定你的牌組 🔒 — 等待房主（Player A）擲幣開局…`;
+        }
+        return;
+      }
+
+      // 2. Match started or ongoing state update
+      if ((docData.status === 'playing' || docData.status === 'finished') && docData.arenaState) {
+        const incomingVer = docData.stateVersion || 0;
+        if (!onlineMatchStarted) {
+          onlineMatchStarted = true;
+          stateVersion = incomingVer;
+          engine.importState(docData.arenaState);
+          clearSelections();
+          if (docData.status === 'playing') {
+            saveActiveOnlineRoom(code, localSeat);
+          } else {
+            clearActiveOnlineRoom();
+          }
+          waitBox.style.display = 'none';
+          document.getElementById('reconnect-box').style.display = 'none';
+          startBtn.disabled = false;
+          document.getElementById('lobby-overlay').classList.remove('open');
+          document.getElementById('mode-badge').textContent = `Online #${code} (${localSeat === 0 ? 'A' : 'B'} · ${syncClient.mode})`;
+          renderAll();
+          if (isReconnect) {
+            showCoinBanner(`🔄 已恢復房間 #${code} 對戰（${localSeat === 0 ? 'Player A' : 'Player B'}）`);
+          } else {
+            const firstName = (docData.firstPlayer === 'B' || engine.firstPlayerIdx === 1) ? 'Player B' : 'Player A';
+            const wasRandom = (docData.turnOrderMode || docData.lobby?.turnOrderMode) === 'random';
+            showCoinBanner(`${wasRandom ? '🎲 擲幣結果' : '⚔️ 先後手'}：${firstName} 先攻！`);
+          }
+          return;
+        }
+        if (docData.senderSeat !== localSeat && incomingVer >= stateVersion) {
+          stateVersion = incomingVer;
+          engine.importState(docData.arenaState);
+          clearSelections();
+          renderAll();
+        }
+      }
+    };
+
+    syncClient = await createRoomSyncClient(
+      code,
+      localSeat === 0 ? 'A' : 'B',
+      handleOnlineRoomDoc,
+      {
+        isFinished: () => engine && engine.winner !== null,
+        onRoomDeleted: () => {
+          if (voluntaryRoomExit) return;
+          if (syncClient) {
+            syncClient.destroy();
+            syncClient = null;
+          }
+          onlineMatchStarted = false;
+          clearSelections();
+          clearActiveOnlineRoom();
+          updateEndRoomButton();
+          waitBox.style.display = 'none';
+          startBtn.disabled = false;
+          document.getElementById('gameover-overlay').classList.remove('open');
+          document.getElementById('lobby-overlay').classList.add('open');
+          showCoinBanner(`🏳️ 房間 #${code} 已由對方結束並關閉`);
+        }
+      }
+    );
+
+    if (isReconnect) {
+      if (existingBefore.status === 'playing' && existingBefore.arenaState) {
+        await handleOnlineRoomDoc(existingBefore);
+      } else if (existingBefore.status === 'lobby') {
+        startBtn.disabled = true;
+        waitBox.style.display = 'flex';
+        waitStatus.textContent = localSeat === 0
+          ? `🔄 已恢復等待大廳 #${code} — 等待 Player B 加入…`
+          : `🔄 已恢復等待大廳 #${code} — 等待房主開局…`;
+        await handleOnlineRoomDoc(existingBefore);
+      }
+      return;
     }
 
-    document.getElementById('lobby-overlay').classList.remove('open');
-    renderAll();
+    if (localSeat === 0) {
+      // Host creates lobby with own deckA (hidden from guest) + turnOrderMode
+      startBtn.disabled = true;
+      waitBox.style.display = 'flex';
+      waitStatus.textContent = `⏳ 房間 #${code} 已建立（你的牌組已鎖定 🔒）— 等待 Player B 加入…`;
+      saveActiveOnlineRoom(code, 0);
+      await syncClient.createLobby(myDeck, turnOrderMode);
+    } else {
+      if (existingBefore.status === 'playing' && existingBefore.arenaState) {
+        // Guest joining an already-playing room with this code -> reconnect directly
+        await handleOnlineRoomDoc(existingBefore);
+        return;
+      }
+      startBtn.disabled = true;
+      waitBox.style.display = 'flex';
+      waitStatus.textContent = `✅ 已加入房間 #${code} 並鎖定你的牌組 🔒 — 等待房主擲幣開局…`;
+      saveActiveOnlineRoom(code, 1);
+      await syncClient.joinLobbyAsGuest(myDeck);
+    }
+  }
+
+  document.getElementById('btn-start-match').addEventListener('click', async () => {
+    const turnOrderMode = document.getElementById('sel-turn-order').value || 'random';
+    clearSelections();
+    aiBusy = false;
+    onlineMatchStarted = false;
+    stateVersion = 0;
+
+    if (syncClient) {
+      if (engine.winner !== null && typeof syncClient.deleteRoom === 'function') {
+        await syncClient.deleteRoom();
+      }
+      syncClient.destroy();
+      syncClient = null;
+    }
+    updateEndRoomButton();
+
+    if (playMode === 'ai') {
+      const deckA = document.getElementById('sel-deck-a').value;
+      const deckB = document.getElementById('sel-deck-b').value;
+      const { firstIdx, wasRandom } = resolveFirstPlayer(turnOrderMode);
+      localSeat = 0;
+      engine.reset(deckA, deckB, ['你', '電腦 AI'], firstIdx);
+      document.getElementById('mode-badge').textContent = `Solo vs AI (${deckA} vs ${deckB})`;
+      document.getElementById('lobby-overlay').classList.remove('open');
+      renderAll();
+      showCoinBanner(
+        `${wasRandom ? '🎲 擲幣結果' : '⚔️ 先後手'}：${firstIdx === 0 ? '你（Player A）先攻！' : '電腦 AI（Player B）先攻！'}`
+      );
+      if (firstIdx === 1) {
+        await runAiTurn();
+      }
+      return;
+    }
+
+    if (playMode === 'hotseat') {
+      const deckA = document.getElementById('sel-deck-a').value;
+      const deckB = document.getElementById('sel-deck-b').value;
+      const { firstIdx, wasRandom } = resolveFirstPlayer(turnOrderMode);
+      localSeat = firstIdx;
+      engine.reset(deckA, deckB, ['玩家 A', '玩家 B'], firstIdx);
+      document.getElementById('mode-badge').textContent = `Hotseat (${deckA} vs ${deckB})`;
+      document.getElementById('lobby-overlay').classList.remove('open');
+      renderAll();
+      const firstLabel = firstIdx === 0 ? '玩家 A' : '玩家 B';
+      showCoinBanner(`${wasRandom ? '🎲 擲幣結果' : '⚔️ 先後手'}：${firstLabel} 先攻！`);
+      document.getElementById('curtain-text').textContent =
+        `${wasRandom ? '🎲 擲幣結果：' : ''}${firstLabel} 先攻！請交給【${firstLabel}】— 點擊顯示手牌`;
+      document.getElementById('curtain-overlay').classList.add('open');
+      return;
+    }
+
+    // Online Room Mode: independent deck selection + collision guard + host-resolved coin flip
+    const code = (document.getElementById('inp-room-code').value.trim().replace(/\D/g, '') || '2308').padStart(4, '0').slice(0, 4);
+    const side = Number(document.getElementById('sel-online-side').value);
+    await connectOnlineRoom(code, side, { isReconnect: false });
   });
 
   // Hand action bar
@@ -700,13 +1099,18 @@ function wireEvents() {
     document.getElementById('log-drawer').classList.remove('open');
   });
   document.getElementById('btn-rematch').addEventListener('click', async () => {
+    voluntaryRoomExit = true;
     if (playMode === 'online' && syncClient && engine.winner !== null && typeof syncClient.deleteRoom === 'function') {
       await syncClient.deleteRoom();
       syncClient.destroy();
       syncClient = null;
     }
+    onlineMatchStarted = false;
+    clearActiveOnlineRoom();
+    updateEndRoomButton();
     document.getElementById('gameover-overlay').classList.remove('open');
     document.getElementById('lobby-overlay').classList.add('open');
+    voluntaryRoomExit = false;
   });
 }
 

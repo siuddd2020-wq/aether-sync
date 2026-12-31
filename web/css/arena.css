@@ -520,6 +520,43 @@ html, body {
   border: 1px solid var(--border);
 }
 
+/* Coin Flip / Turn Order Start Banner */
+.coin-banner {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-16px);
+  z-index: 95;
+  background: linear-gradient(135deg, rgba(24, 30, 48, 0.96), rgba(45, 28, 72, 0.96));
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  color: var(--gold);
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  white-space: nowrap;
+}
+
+.coin-banner.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.reconnect-box {
+  padding: 10px;
+  border-radius: 9px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 @media (max-width: 640px) {
   .arena-app { padding: 4px; gap: 4px; }
   .hand-card { width: 72px; }

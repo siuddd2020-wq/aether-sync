@@ -16,6 +16,7 @@
         <span id="mode-badge" style="font-size:0.72rem;color:var(--muted)">Solo vs AI</span>
       </div>
       <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <button class="btn danger" id="btn-end-room" style="display:none">🏳️ 投降 / 結束房間</button>
         <button class="btn" id="btn-toggle-log">📜 Log</button>
         <button class="btn" id="btn-open-lobby">🎮 New Match</button>
         <a class="btn" href="./index.html" style="text-decoration:none">📷 WebAR</a>
@@ -118,40 +119,84 @@
         <button class="btn" data-mode="hotseat">📱 Local Hotseat</button>
       </div>
 
-      <label>Player A（先手）牌組
-        <select id="sel-deck-a">
-          <option value="A">Deck A｜入門・五行強攻（木/火/土/陽）</option>
-          <option value="B">Deck B｜入門・陰影控場（陰/金/水）</option>
-          <option value="C">Deck C｜進階・四象連生（木/火/土/金）</option>
-          <option value="D" selected>Deck D｜進階・太極無相（陰/陽/無/水）</option>
-        </select>
-      </label>
+      <!-- One-Click Reconnect Banner (shown if localStorage has an active room in Firestore) -->
+      <div id="reconnect-box" class="reconnect-box" style="display:none">
+        <div id="reconnect-info" style="font-size:0.78rem;color:#7dd3fc;font-weight:700"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn primary" id="btn-reconnect-room" type="button">🔄 恢復對戰</button>
+          <button class="btn" id="btn-dismiss-reconnect" type="button">✕ 忽略（開新局）</button>
+        </div>
+      </div>
 
-      <label>Player B（後手 / AI）牌組
-        <select id="sel-deck-b">
-          <option value="A">Deck A｜入門・五行強攻（木/火/土/陽）</option>
-          <option value="B">Deck B｜入門・陰影控場（陰/金/水）</option>
-          <option value="C" selected>Deck C｜進階・四象連生（木/火/土/金）</option>
-          <option value="D">Deck D｜進階・太極無相（陰/陽/無/水）</option>
-        </select>
-      </label>
-
-      <div id="online-options" style="display:none;flex-direction:column;gap:8px;padding:10px;background:rgba(255,255,255,0.04);border-radius:8px">
-        <div id="firebase-notice" style="font-size:0.74rem;color:var(--gold)"></div>
-        <label>4 位房間代碼（Room Code）
-          <input id="inp-room-code" maxlength="4" value="2308" />
-        </label>
-        <label>你的身份
-          <select id="sel-online-side">
-            <option value="0">Player A（房主 / 先手）</option>
-            <option value="1">Player B（加入 / 後手）</option>
+      <!-- Solo vs AI & Local Hotseat Deck Pickers -->
+      <div id="local-deck-options" style="display:flex;flex-direction:column;gap:8px">
+        <label>Player A 牌組
+          <select id="sel-deck-a">
+            <option value="A">Deck A｜入門・五行強攻（木/火/土/陽）</option>
+            <option value="B">Deck B｜入門・陰影控場（陰/金/水）</option>
+            <option value="C">Deck C｜進階・四象連生（木/火/土/金）</option>
+            <option value="D" selected>Deck D｜進階・太極無相（陰/陽/無/水）</option>
           </select>
         </label>
+
+        <label>Player B（對手 / AI）牌組
+          <select id="sel-deck-b">
+            <option value="A">Deck A｜入門・五行強攻（木/火/土/陽）</option>
+            <option value="B">Deck B｜入門・陰影控場（陰/金/水）</option>
+            <option value="C" selected>Deck C｜進階・四象連生（木/火/土/金）</option>
+            <option value="D">Deck D｜進階・太極無相（陰/陽/無/水）</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Online Room Independent Deck Picker (prevents counter-picking) -->
+      <div id="online-options" style="display:none;flex-direction:column;gap:8px;padding:10px;background:rgba(255,255,255,0.04);border-radius:8px">
+        <div id="firebase-notice" style="font-size:0.74rem;color:var(--gold)"></div>
+        <label>你的身份
+          <select id="sel-online-side">
+            <option value="0">Player A（房主 · 建立房間）</option>
+            <option value="1">Player B（訪客 · 輸入房號加入）</option>
+          </select>
+        </label>
+        <label>4 位房間代碼（Room Code）
+          <div style="display:flex;gap:6px">
+            <input id="inp-room-code" maxlength="4" value="2308" style="flex:1" />
+            <button class="btn" id="btn-rand-room" type="button" title="隨機產生 4 位房號">🎲 隨機</button>
+          </div>
+        </label>
+        <label>我的牌組（My Deck · 開局前對對方保密 🔒）
+          <select id="sel-my-deck">
+            <option value="A">Deck A｜入門・五行強攻（木/火/土/陽）</option>
+            <option value="B">Deck B｜入門・陰影控場（陰/金/水）</option>
+            <option value="C">Deck C｜進階・四象連生（木/火/土/金）</option>
+            <option value="D" selected>Deck D｜進階・太極無相（陰/陽/無/水）</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Fair Turn Order Selector (defaults to Random Coin Flip) -->
+      <label id="turn-order-wrap">先後手設定（Turn Order）
+        <select id="sel-turn-order">
+          <option value="random" selected>🎲 隨機決定（Random 擲幣）</option>
+          <option value="A">Player A 先手</option>
+          <option value="B">Player B 先手</option>
+        </select>
+      </label>
+
+      <div id="lobby-wait-box" style="display:none;padding:10px;border-radius:8px;background:rgba(242,201,76,0.12);border:1px solid rgba(242,201,76,0.45);font-size:0.8rem;flex-direction:column;gap:8px">
+        <div id="lobby-wait-status" style="font-weight:700;color:var(--gold)">⏳ 等待對手加入房間…</div>
+        <div id="lobby-wait-actions" style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn" id="btn-copy-room" type="button">📋 複製邀請連結</button>
+          <button class="btn danger" id="btn-cancel-wait" type="button">✕ 取消等待</button>
+        </div>
       </div>
 
       <button class="btn primary" id="btn-start-match" style="padding:10px;font-size:0.9rem">🚀 開始對戰</button>
     </div>
   </div>
+
+  <!-- Coin Flip Start Banner -->
+  <div class="coin-banner" id="coin-banner"></div>
 
   <!-- Card Inspector Modal -->
   <div class="overlay" id="inspect-overlay">
@@ -203,6 +248,20 @@
       <h2 id="gameover-title">🏆 勝利！</h2>
       <p id="gameover-desc" style="color:var(--muted);margin:0"></p>
       <button class="btn primary" id="btn-rematch" style="padding:10px">🔄 再來一局</button>
+    </div>
+  </div>
+
+  <!-- Surrender / End Online Room Confirmation Modal -->
+  <div class="overlay" id="surrender-overlay">
+    <div class="modal-card" style="text-align:center">
+      <h3>🏳️ 確定投降並結束房間？</h3>
+      <p id="surrender-desc" style="margin:0;font-size:0.82rem;color:var(--muted)">
+        確認後將立即刪除雲端房間文件、清除本機重連紀錄並結束目前聯機對局。
+      </p>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <button class="btn danger" id="btn-confirm-surrender" style="padding:8px 14px">🏳️ 確定結束並刪房</button>
+        <button class="btn" id="btn-cancel-surrender" style="padding:8px 14px">取消返回對局</button>
+      </div>
     </div>
   </div>
 

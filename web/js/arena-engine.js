@@ -153,14 +153,15 @@ export class ArenaEngine {
     };
   }
 
-  reset(deck0 = 'A', deck1 = 'B', names = ['玩家 A', '玩家 B']) {
+  reset(deck0 = 'A', deck1 = 'B', names = ['玩家 A', '玩家 B'], firstPlayerIdx = 0) {
     this.players = [
       this._makePlayer(0, names[0], deck0),
       this._makePlayer(1, names[1], deck1)
     ];
     this.fieldCardId = null;
     this.turn = 1;
-    this.activePlayer = 0; // 0 = First, 1 = Second
+    this.firstPlayerIdx = firstPlayerIdx === 1 ? 1 : 0;
+    this.activePlayer = this.firstPlayerIdx;
     this.phase = 'main';   // 'main' | 'battle' | 'gameover'
     this.winner = null;
     this.endReason = '';
@@ -168,8 +169,10 @@ export class ArenaEngine {
     this.log = [];
     this.lastEvent = null; // Used by UI for attack/hit animations
 
-    this._addLog(`對戰開始！${names[0]} (${DECK_META[deck0].name}) 先攻 vs ${names[1]} (${DECK_META[deck1].name}) 後攻`);
-    this._startTurnPhase(0);
+    const firstP = this.players[this.firstPlayerIdx];
+    const secondP = this.players[1 - this.firstPlayerIdx];
+    this._addLog(`對戰開始！${firstP.name} (${DECK_META[firstP.deckId].name}) 先攻 vs ${secondP.name} (${DECK_META[secondP.deckId].name}) 後攻`);
+    this._startTurnPhase(this.firstPlayerIdx);
   }
 
   exportState() {
@@ -177,6 +180,7 @@ export class ArenaEngine {
       players: this.players,
       fieldCardId: this.fieldCardId,
       turn: this.turn,
+      firstPlayerIdx: this.firstPlayerIdx,
       activePlayer: this.activePlayer,
       phase: this.phase,
       winner: this.winner,
@@ -192,7 +196,8 @@ export class ArenaEngine {
     this.players = JSON.parse(JSON.stringify(snapshot.players));
     this.fieldCardId = snapshot.fieldCardId ?? null;
     this.turn = snapshot.turn ?? 1;
-    this.activePlayer = snapshot.activePlayer ?? 0;
+    this.firstPlayerIdx = snapshot.firstPlayerIdx ?? 0;
+    this.activePlayer = snapshot.activePlayer ?? this.firstPlayerIdx;
     this.phase = snapshot.phase ?? 'main';
     this.winner = snapshot.winner ?? null;
     this.endReason = snapshot.endReason ?? '';
@@ -435,7 +440,7 @@ export class ArenaEngine {
 
     // Draw & Energy (Turn 1 First Player skips draw and gains 1 energy)
     let gain = 2;
-    if (this.turn === 1 && pIdx === 0) {
+    if (this.turn === 1 && pIdx === this.firstPlayerIdx) {
       gain = Math.min(1, p.energyDeckLeft);
     } else {
       this.drawCard(pIdx);
@@ -800,7 +805,7 @@ export class ArenaEngine {
 
   canUnitAttack(pIdx, lane) {
     if (this.winner !== null || this.activePlayer !== pIdx) return false;
-    if (this.turn === 1 && pIdx === 0) return false;
+    if (this.turn === 1 && pIdx === this.firstPlayerIdx) return false;
     const u = this.players[pIdx].front[lane];
     if (!u || u.rested) return false;
     if (u.summonedTurn === this.turn && !this.unitHasKeyword(u, '速攻')) return false;
@@ -1108,7 +1113,7 @@ export class ArenaEngine {
     }
 
     const nextIdx = 1 - pIdx;
-    if (nextIdx === 0) this.turn += 1;
+    if (nextIdx === this.firstPlayerIdx) this.turn += 1;
     this._startTurnPhase(nextIdx);
   }
 
@@ -1245,7 +1250,7 @@ export class ArenaEngine {
     }
 
     // 8. Inject leftover energy under attackers
-    if (!(this.turn === 1 && pIdx === 0) && p.energyReady > 0) {
+    if (!(this.turn === 1 && pIdx === this.firstPlayerIdx) && p.energyReady > 0) {
       const atkers = [0, 1, 2].filter((l) => this.canUnitAttack(pIdx, l));
       atkers.sort((a, b) => this.effectiveAtk(p, b) - this.effectiveAtk(p, a));
       for (const lane of atkers) {
@@ -1258,7 +1263,7 @@ export class ArenaEngine {
 
   getNextAiAttack(pIdx) {
     if (this.winner !== null || this.activePlayer !== pIdx) return null;
-    if (this.turn === 1 && pIdx === 0) return null;
+    if (this.turn === 1 && pIdx === this.firstPlayerIdx) return null;
     const p = this.players[pIdx];
     const opp = this.players[1 - pIdx];
     const lane = [0, 1, 2].find((l) => this.canUnitAttack(pIdx, l));

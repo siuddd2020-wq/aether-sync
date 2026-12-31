@@ -4,10 +4,11 @@
  * Security & Spark-tier compliance:
  * - Single document path: `arena_rooms/{roomId}` (4-digit room code, e.g. "2308")
  * - Single-doc operations ONLY: `getDoc`, `setDoc`, `onSnapshot`, `deleteDoc` (NEVER `getDocs`)
- * - Compact schema (<= 8 top-level keys, well below the 25-key Firestore rule limit)
+ * - Compact schema (<= 10 top-level keys, well below the 25-key Firestore rule limit)
+ * - Supports Online Lobby flow (`status: "lobby"` -> `"playing"` -> `"finished"`)
+ *   with independent deck selection and host-resolved coin flip (`firstPlayer: "A" | "B"`).
  * - Automatic unsubscribe on `destroy()` / `beforeunload` / `pagehide`
  * - Deletes finished room documents (`deleteRoom()`) on match close / rematch
- * - Automatic Offline / Local Demo fallback (BroadcastChannel + localStorage) if config is blank
  */
 
 export const FIREBASE_CONFIG = {
@@ -43,8 +44,34 @@ async function getFirestoreSdk() {
 }
 
 /**
+ * Single-document existence/status check on `arena_rooms/{roomId}` using `getDoc` ONLY.
+ * Never calls `getDocs` (`allow list: if false` compliant).
+ */
+export async function checkRoomDocOnce(roomCode) {
+  const digits = String(roomCode || '').replace(/\D/g, '').padStart(4, '0').slice(0, 4);
+  if (!digits) return null;
+
+  if (isFirebaseConfigured()) {
+    try {
+      const { db, fs } = await getFirestoreSdk();
+      const snap = await fs.getDoc(fs.doc(db, 'arena_rooms', digits));
+      return snap.exists() ? snap.data() : null;
+    } catch (err) {
+      console.warn('[Firestore checkRoomDocOnce]', err?.code || err?.message || err);
+    }
+  }
+
+  try {
+    const raw = localStorage.getItem(`aether_sync_arena_rooms_${digits}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Create a single-document room sync client on `arena_rooms/{roomId}`.
- * Works for both Battle Arena (`arenaState`) and WebAR Companion (`pubA` / `pubB`).
+ * Works for both Battle Arena (lobby + playing + finished) and WebAR Companion (`pubA` / `pubB`).
  */
 export async function createRoomSyncClient(roomCode, playerSide, onRemoteUpdate, options = {}) {
   const digits = String(roomCode || '2308').replace(/\D/g, '').padStart(4, '0').slice(0, 4);
@@ -64,13 +91,17 @@ export async function createRoomSyncClient(roomCode, playerSide, onRemoteUpdate,
       const unsub = fs.onSnapshot(
         roomDocRef,
         (snap) => {
-          if (destroyed || !snap.exists()) return;
+          if (destroyed) return;
+          if (!snap.exists()) {
+            if (typeof options.onRoomDeleted === 'function') options.onRoomDeleted();
+            return;
+          }
           const data = snap.data();
           if (!data) return;
 
-          // Battle Arena full-state payload
-          if (data.arenaState) {
-            onRemoteUpdate({ arenaState: data.arenaState, senderSeat: data.senderSeat }, opponentSide);
+          // Battle Arena room doc (lobby or playing/finished)
+          if (data.lobby || data.arenaState || data.status === 'lobby' || data.status === 'playing') {
+            onRemoteUpdate(data, opponentSide);
             return;
           }
           // WebAR Companion per-side public payload
@@ -97,7 +128,6 @@ export async function createRoomSyncClient(roomCode, playerSide, onRemoteUpdate,
           destroyed = true;
           try { unsub(); } catch { /* ignore */ }
           if (isFinishedFn()) {
-            // Fire-and-forget cleanup of finished room doc on window close
             fs.deleteDoc(roomDocRef).catch(() => {});
           }
         }
@@ -114,9 +144,41 @@ export async function createRoomSyncClient(roomCode, playerSide, onRemoteUpdate,
           const snap = await fs.getDoc(roomDocRef);
           return snap.exists() ? snap.data() : null;
         },
+        async createLobby(deckA, turnOrderMode = 'random') {
+          if (destroyed) return;
+          // Clean overwrite to start a fresh lobby (<= 5 top-level keys)
+          await fs.setDoc(roomDocRef, {
+            roomCode: digits,
+            status: 'lobby',
+            updatedAt: Date.now(),
+            stateVersion: 0,
+            lobby: {
+              hostReady: true,
+              guestReady: false,
+              deckA,
+              deckB: null,
+              turnOrderMode
+            }
+          });
+        },
+        async joinLobbyAsGuest(deckB) {
+          if (destroyed) return;
+          // Merge ONLY guestReady + deckB inside lobby without touching host's deckA or turnOrderMode
+          await fs.setDoc(
+            roomDocRef,
+            {
+              updatedAt: Date.now(),
+              lobby: {
+                guestReady: true,
+                deckB
+              }
+            },
+            { merge: true }
+          );
+        },
         async publishPublic(payload) {
           if (destroyed) return;
-          // Keep strictly <= 8 top-level keys (security rule cap: 25)
+          // Keep strictly <= 10 top-level keys (security rule cap: 25)
           const docUpdate = {
             roomCode: digits,
             updatedAt: Date.now()
@@ -124,8 +186,11 @@ export async function createRoomSyncClient(roomCode, playerSide, onRemoteUpdate,
           if (payload && payload.arenaState) {
             docUpdate.arenaState = payload.arenaState;
             docUpdate.senderSeat = payload.senderSeat ?? (side === 'A' ? 0 : 1);
+            docUpdate.stateVersion = payload.stateVersion ?? 1;
+            docUpdate.firstPlayer = payload.firstPlayer ?? (payload.arenaState.firstPlayerIdx === 1 ? 'B' : 'A');
+            if (payload.turnOrderMode) docUpdate.turnOrderMode = payload.turnOrderMode;
             docUpdate.winner = payload.arenaState.winner ?? null;
-            docUpdate.status = payload.arenaState.winner !== null ? 'finished' : 'active';
+            docUpdate.status = payload.arenaState.winner !== null ? 'finished' : 'playing';
           } else {
             docUpdate[side === 'A' ? 'pubA' : 'pubB'] = payload;
             docUpdate.status = 'active';
@@ -166,19 +231,31 @@ export async function createRoomSyncClient(roomCode, playerSide, onRemoteUpdate,
   const storageKeyPub = `aether_sync_arena_rooms_${digits}`;
   const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(channelName) : null;
 
+  const readLocal = () => {
+    try {
+      const raw = localStorage.getItem(storageKeyPub);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const writeLocal = (merged) => {
+    try { localStorage.setItem(storageKeyPub, JSON.stringify(merged)); } catch { /* ignore */ }
+    if (channel) channel.postMessage({ type: 'room_doc', data: merged });
+  };
+
   const handleMessage = (ev) => {
-    const msg = ev.data;
-    if (msg && msg.type === 'public_update' && msg.side === opponentSide) {
-      onRemoteUpdate(msg.payload, opponentSide);
+    if (ev.data?.type === 'room_doc' && ev.data.data) {
+      onRemoteUpdate(ev.data.data, opponentSide);
+    } else if (ev.data?.type === 'room_deleted' && typeof options.onRoomDeleted === 'function') {
+      options.onRoomDeleted();
     }
   };
 
   const handleStorage = (ev) => {
     if (ev.key === storageKeyPub && ev.newValue) {
-      try {
-        const parsed = JSON.parse(ev.newValue);
-        if (parsed.side === opponentSide) onRemoteUpdate(parsed.payload, opponentSide);
-      } catch { /* ignore */ }
+      try { onRemoteUpdate(JSON.parse(ev.newValue), opponentSide); } catch { /* ignore */ }
     }
   };
 
@@ -191,21 +268,45 @@ export async function createRoomSyncClient(roomCode, playerSide, onRemoteUpdate,
     roomCode: digits,
     side,
     async fetchRoom() {
-      try {
-        const raw = localStorage.getItem(storageKeyPub);
-        return raw ? JSON.parse(raw).payload : null;
-      } catch {
-        return null;
-      }
+      return readLocal();
+    },
+    async createLobby(deckA, turnOrderMode = 'random') {
+      writeLocal({
+        roomCode: digits,
+        status: 'lobby',
+        updatedAt: Date.now(),
+        stateVersion: 0,
+        lobby: { hostReady: true, guestReady: false, deckA, deckB: null, turnOrderMode }
+      });
+    },
+    async joinLobbyAsGuest(deckB) {
+      const cur = readLocal() || { roomCode: digits, status: 'lobby', lobby: {} };
+      writeLocal({
+        ...cur,
+        updatedAt: Date.now(),
+        lobby: { ...(cur.lobby || {}), guestReady: true, deckB }
+      });
     },
     async publishPublic(payload) {
-      try {
-        localStorage.setItem(storageKeyPub, JSON.stringify({ side, payload, updatedAt: Date.now() }));
-      } catch { /* ignore */ }
-      if (channel) channel.postMessage({ type: 'public_update', side, payload });
+      const cur = readLocal() || { roomCode: digits };
+      const next = { ...cur, updatedAt: Date.now() };
+      if (payload?.arenaState) {
+        next.arenaState = payload.arenaState;
+        next.senderSeat = payload.senderSeat ?? (side === 'A' ? 0 : 1);
+        next.stateVersion = payload.stateVersion ?? 1;
+        next.firstPlayer = payload.firstPlayer ?? (payload.arenaState.firstPlayerIdx === 1 ? 'B' : 'A');
+        if (payload.turnOrderMode) next.turnOrderMode = payload.turnOrderMode;
+        next.winner = payload.arenaState.winner ?? null;
+        next.status = payload.arenaState.winner !== null ? 'finished' : 'playing';
+      } else {
+        next[side === 'A' ? 'pubA' : 'pubB'] = payload;
+        next.status = 'active';
+      }
+      writeLocal(next);
     },
     async deleteRoom() {
       try { localStorage.removeItem(storageKeyPub); } catch { /* ignore */ }
+      if (channel) channel.postMessage({ type: 'room_deleted' });
     },
     async savePrivatePeek(privateMap) {
       try {
