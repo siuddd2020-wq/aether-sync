@@ -168,6 +168,9 @@ export class ArenaEngine {
     this.pendingCombat = null; // When awaiting defender Guard / Intercept response
     this.log = [];
     this.lastEvent = null; // Used by UI for attack/hit animations
+    this.actionSeq = 0;
+    this.lastAction = null; // Compact action descriptor stored inside arenaState for Online replay & SFX
+    this._actionCutins = [];
 
     const firstP = this.players[this.firstPlayerIdx];
     const secondP = this.players[1 - this.firstPlayerIdx];
@@ -187,7 +190,9 @@ export class ArenaEngine {
       endReason: this.endReason,
       pendingCombat: this.pendingCombat,
       log: this.log.slice(-60),
-      lastEvent: this.lastEvent
+      lastEvent: this.lastEvent,
+      actionSeq: this.actionSeq,
+      lastAction: this.lastAction
     }));
   }
 
@@ -204,6 +209,9 @@ export class ArenaEngine {
     this.pendingCombat = snapshot.pendingCombat ?? null;
     this.log = Array.isArray(snapshot.log) ? snapshot.log.slice() : [];
     this.lastEvent = snapshot.lastEvent ?? null;
+    this.actionSeq = snapshot.actionSeq ?? 0;
+    this.lastAction = snapshot.lastAction ?? null;
+    this._actionCutins = [];
   }
 
   _addLog(msg) {
@@ -213,6 +221,32 @@ export class ArenaEngine {
 
   _setEvent(type, data = {}) {
     this.lastEvent = { type, ts: Date.now(), ...data };
+  }
+
+  _pushCutin(kind, cardId, summary) {
+    const c = this.card(cardId);
+    if (!c) return;
+    this._actionCutins.push({
+      kind,
+      cardId,
+      nameZh: c.name_zh,
+      imgPath: c.image_path,
+      summary
+    });
+  }
+
+  _recordAction(kind, data = {}) {
+    this.actionSeq = (this.actionSeq || 0) + 1;
+    const cutins = this._actionCutins.length ? this._actionCutins.slice() : [];
+    this._actionCutins = [];
+    this.lastAction = {
+      id: this.actionSeq,
+      kind,
+      ts: Date.now(),
+      ...data,
+      ...(cutins.length ? { cutins } : {})
+    };
+    return this.lastAction;
   }
 
   unitElement(u) {
@@ -598,6 +632,7 @@ export class ArenaEngine {
         if (bs && bs.cardId === 'AS-B16' && bs.setTurn < this.turn) {
           opp.discard.push(bs.cardId);
           opp.back[bi] = null;
+          this._pushCutin('trap', bs.cardId, '陷阱翻開：對剛進化戰靈造成 3 傷並抽 1 張牌');
           this._addLog(`⚔️ 陷阱觸發【斷鋼反斬】：對剛進化戰靈造成 3 傷並抽 1 張牌！`);
           this.dealEffectDamage(pIdx, lane, 3);
           this.drawCard(1 - pIdx);
@@ -621,20 +656,24 @@ export class ArenaEngine {
     if (c.type === 'trap' || (asAmbush && c.type !== 'unit')) {
       const bi = p.back.findIndex((b) => b === null);
       if (bi < 0) return { ok: false, msg: '後排戰術格已滿（2/2）' };
+      this._actionCutins = [];
       p.hand.splice(handIdx, 1);
       p.back[bi] = { uid: nextUid(), cardId: cid, setTurn: this.turn };
       this._addLog(`🪤 ${p.name} 在後排蓋覆了 1 張戰術卡`);
+      this._recordAction('set_backrow', { actorIdx: pIdx, backIdx: bi });
       return { ok: true };
     }
 
     // Field card
     if (c.type === 'field') {
       if (p.energyReady < c.cost) return { ok: false, msg: '能量不足' };
+      this._actionCutins = [];
       p.energyReady -= c.cost;
       p.hand.splice(handIdx, 1);
       if (this.fieldCardId) p.discard.push(this.fieldCardId);
       this.fieldCardId = cid;
       this._addLog(`🌌 ${p.name} 展開領域【${c.name_zh}】`);
+      this._recordAction('field', { actorIdx: pIdx, cardId: cid, nameZh: c.name_zh });
       return { ok: true };
     }
 
@@ -645,10 +684,15 @@ export class ArenaEngine {
       if (cid === 'AS-B13' && !p.front.some((u) => u && u.faceDown)) return { ok: false, msg: '場上沒有潛伏暗影' };
       if (cid === 'AS-B14' && !opp.front.some((u) => u && !u.rested)) return { ok: false, msg: '對手沒有直立戰靈' };
 
+      this._actionCutins = [];
       p.energyReady -= c.cost;
       p.hand.splice(handIdx, 1);
       p.discard.push(cid);
       this._addLog(`✨ ${p.name} 發動法術【${c.name_zh}】`);
+
+      let spellTargetIdx = null;
+      let spellTargetLane = null;
+      let spellDmg = 0;
 
       if (cid === 'AS-A13') {
         const inSyn = this.getFormations(p).inSyn.size > 0;
@@ -662,6 +706,9 @@ export class ArenaEngine {
       } else if (cid === 'AS-A14') {
         const tgts = opp.front.map((u, i) => (u ? i : -1)).filter((i) => i >= 0);
         const tl = (targetLane != null && opp.front[targetLane]) ? targetLane : tgts[0];
+        spellTargetIdx = 1 - pIdx;
+        spellTargetLane = tl;
+        spellDmg = 3;
         this.dealEffectDamage(1 - pIdx, tl, 3);
       } else if (cid === 'AS-B13') {
         const sh = p.front.findIndex((u) => u && u.faceDown);
@@ -675,6 +722,14 @@ export class ArenaEngine {
         if (up >= 0) opp.front[up].rested = true;
         this.drawCard(pIdx);
       }
+      this._recordAction('spell', {
+        actorIdx: pIdx,
+        cardId: cid,
+        nameZh: c.name_zh,
+        targetIdx: spellTargetIdx,
+        targetLane: spellTargetLane,
+        dmg: spellDmg
+      });
       return { ok: true };
     }
 
@@ -685,6 +740,7 @@ export class ArenaEngine {
         if (p.energyReady < 1) return { ok: false, msg: '需要 1 能量' };
         const lane = (targetLane != null && !p.front[targetLane]) ? targetLane : p.front.findIndex((u) => u === null);
         if (lane < 0) return { ok: false, msg: '前排戰靈格已滿' };
+        this._actionCutins = [];
         p.energyReady -= 1;
         p.hand.splice(handIdx, 1);
         p.front[lane] = {
@@ -694,6 +750,7 @@ export class ArenaEngine {
         };
         this.syncTaijiAura(p);
         this._addLog(`🌑 ${p.name} 潛伏召喚了 1 隻暗影至前排 ${['左', '中', '右'][lane]}`);
+        this._recordAction('ambush', { actorIdx: pIdx, lane });
         return { ok: true };
       }
 
@@ -702,6 +759,7 @@ export class ArenaEngine {
         const evo = this.canEvolve(p, targetLane, cid);
         if (!evo.ok) return { ok: false, msg: '不符合進化條件' };
         if (p.energyReady < evo.cost) return { ok: false, msg: `進化需要 ${evo.cost} 能量` };
+        this._actionCutins = [];
         p.energyReady -= evo.cost;
         p.hand.splice(handIdx, 1);
         const base = p.front[targetLane];
@@ -720,6 +778,7 @@ export class ArenaEngine {
           this._addLog(`✨ 五行相生跨屬進化：+1 共鳴分`);
         }
         this._triggerOnPlayOrEvo(pIdx, targetLane, true);
+        this._recordAction('evolve', { actorIdx: pIdx, lane: targetLane, cardId: cid, nameZh: c.name_zh });
         return { ok: true };
       }
 
@@ -727,6 +786,7 @@ export class ArenaEngine {
       if (p.energyReady < c.cost) return { ok: false, msg: `需要 ${c.cost} 能量` };
       const lane = (targetLane != null && !p.front[targetLane]) ? targetLane : p.front.findIndex((u) => u === null);
       if (lane < 0) return { ok: false, msg: '前排戰靈格已滿' };
+      this._actionCutins = [];
       p.energyReady -= c.cost;
       p.hand.splice(handIdx, 1);
       p.front[lane] = {
@@ -737,6 +797,7 @@ export class ArenaEngine {
       this.syncTaijiAura(p);
       this._addLog(`⚔️ ${p.name} 召喚【${c.name_zh}】至前排 ${['左', '中', '右'][lane]}`);
       this._triggerOnPlayOrEvo(pIdx, lane, false);
+      this._recordAction('summon', { actorIdx: pIdx, lane, cardId: cid, nameZh: c.name_zh });
       return { ok: true };
     }
 
@@ -750,7 +811,10 @@ export class ArenaEngine {
     if (!u || !u.faceDown) return { ok: false, msg: '該格並非潛伏暗影' };
     if (u.summonedTurn === this.turn) return { ok: false, msg: '剛潛伏當回合不可翻開' };
     // v2.3b: 0 Energy free flip + allowed to evolve same turn!
+    this._actionCutins = [];
     this.triggerFlipEffect(pIdx, lane, false);
+    const fc = this.card(u.cardId);
+    this._recordAction('flip', { actorIdx: pIdx, lane, cardId: u.cardId, nameZh: fc?.name_zh || '' });
     return { ok: true };
   }
 
@@ -761,9 +825,11 @@ export class ArenaEngine {
     if (!u) return { ok: false, msg: '該格無戰靈' };
     if (p.energyReady < 1) return { ok: false, msg: '無可用能量' };
     if (u.injectedEnergy >= 3) return { ok: false, msg: '每隻戰靈上限注入 3 張能量' };
+    this._actionCutins = [];
     p.energyReady -= 1;
     u.injectedEnergy += 1;
     this._addLog(`💎 ${p.name} 注入能量至 ${u.faceDown ? '潛伏暗影' : this.card(u.cardId).name_zh}（+${u.injectedEnergy} ATK）`);
+    this._recordAction('inject', { actorIdx: pIdx, lane });
     return { ok: true };
   }
 
@@ -771,11 +837,13 @@ export class ArenaEngine {
     if (this.winner !== null || this.activePlayer !== pIdx || this.phase !== 'main') return { ok: false, msg: '非主要階段' };
     const p = this.players[pIdx];
     if (p.swapUsedTurn === this.turn && !p.extraSwapAvailable) return { ok: false, msg: '本回合已使用戰術換陣' };
+    this._actionCutins = [];
     if (p.swapUsedTurn === this.turn) p.extraSwapAvailable = false;
     else p.swapUsedTurn = this.turn;
     [p.front[a], p.front[b]] = [p.front[b], p.front[a]];
     this.syncTaijiAura(p);
     this._addLog(`⇄ ${p.name} 戰術換陣：${['左', '中', '右'][a]} ↔ ${['左', '中', '右'][b]}`);
+    this._recordAction('swap', { actorIdx: pIdx, laneA: a, laneB: b });
     return { ok: true };
   }
 
@@ -785,6 +853,7 @@ export class ArenaEngine {
     if (p.overdriveUsedTurn === this.turn) return { ok: false, msg: '每回合限發動 1 次裂界超頻' };
     if (p.syncPoints < 4) return { ok: false, msg: '需要 4 點共鳴分' };
 
+    this._actionCutins = [];
     p.syncPoints -= 4;
     p.overdriveUsedTurn = this.turn;
     if (optionIdx === 1) {
@@ -800,6 +869,7 @@ export class ArenaEngine {
       p.extraSwapAvailable = true;
       this._addLog(`⚡ ${p.name} 裂界超頻【生生不息】：回 2 HP＋額外 1 次換陣`);
     }
+    this._recordAction('overdrive', { actorIdx: pIdx, optionIdx });
     return { ok: true };
   }
 
@@ -895,6 +965,8 @@ export class ArenaEngine {
 
     let targetLane = pc.targetLane;
     let dmgReduction = 0;
+    this._actionCutins = [];
+    const atkNameZh = this.card(u.cardId)?.name_zh || '';
 
     // 1. Optional active intercept
     if (targetLane == null) {
@@ -931,6 +1003,7 @@ export class ArenaEngine {
       if (tid === 'AS-A15' && targetLane != null) {
         opp.discard.push(tid); opp.back[bi] = null;
         dmgReduction += 2;
+        this._pushCutin('trap', tid, '陷阱翻開：受傷 -2 並反擊 1 傷');
         this._addLog(`🌿 陷阱【荊棘反噬】：受傷 -2 並對攻擊方造成 1 傷！`);
         this.dealEffectDamage(pIdx, lane, 1);
         break;
@@ -939,6 +1012,7 @@ export class ArenaEngine {
         dmgReduction += 1;
         const rAlly = opp.front.findIndex((ou) => ou && ou.rested);
         if (rAlly >= 0) opp.front[rAlly].rested = false;
+        this._pushCutin('trap', tid, '陷阱翻開：受傷 -1 並直立 1 隻戰靈');
         this._addLog(`🪨 陷阱【大地壁壘】：受傷 -1 並直立 1 隻戰靈！`);
         break;
       } else if (tid === 'AS-B15' && targetLane == null) {
@@ -949,13 +1023,26 @@ export class ArenaEngine {
           dmgReduction += 2;
           if (opp.front[targetLane].faceDown) this.triggerFlipEffect(dIdx, targetLane, false);
           this.drawCard(dIdx);
+          this._pushCutin('trap', tid, '陷阱翻開：改目標＋傷害 -2＋抽 1 牌');
           this._addLog(`💧 陷阱【鏡花水月】：改目標＋傷害 -2＋抽 1 牌！`);
           break;
         }
       }
     }
 
-    if (!p.front[lane]) return; // Attacker died to Briar Backlash
+    if (!p.front[lane]) {
+      this._recordAction('attack', {
+        actorIdx: pIdx,
+        atkLane: lane,
+        atkNameZh,
+        targetIdx: dIdx,
+        targetLane,
+        dmgToDef: 0,
+        dmgToAtk: 1,
+        shieldBroken: false
+      });
+      return; // Attacker died to Briar Backlash
+    }
 
     // 3. Guard from hand or Discard back-row bluff
     if (!pc.forbidGuard && targetLane != null && opp.front[targetLane]) {
@@ -964,12 +1051,15 @@ export class ArenaEngine {
         if ((gCard.guard || 0) > 0) {
           opp.discard.push(opp.hand.splice(choice.guardHandIdx, 1)[0]);
           dmgReduction += gCard.guard;
+          this._pushCutin('guard', gCard.id, `急防發動：減傷 ${gCard.guard}`);
           this._addLog(`🛡️ ${opp.name} 發動急防【${gCard.name_zh}】（受傷 -${gCard.guard}）`);
         }
       } else if (choice.discardBackIdx != null && opp.back[choice.discardBackIdx]) {
-        opp.discard.push(opp.back[choice.discardBackIdx].cardId);
+        const bCid = opp.back[choice.discardBackIdx].cardId;
+        opp.discard.push(bCid);
         opp.back[choice.discardBackIdx] = null;
         dmgReduction += 1;
+        this._pushCutin('guard', bCid, '棄後排蓋卡防禦：減傷 1');
         this._addLog(`🪤 ${opp.name} 棄後排蓋卡換取 1 點減傷`);
       } else if (choice.autoDefend) {
         const guardIdxs = opp.hand
@@ -984,6 +1074,7 @@ export class ArenaEngine {
             const gCid = opp.hand.splice(best.i, 1)[0];
             opp.discard.push(gCid);
             dmgReduction += best.g;
+            this._pushCutin('guard', gCid, `急防發動：減傷 ${best.g}`);
             this._addLog(`🛡️ ${opp.name} 發動急防【${this.card(gCid).name_zh}】（受傷 -${best.g}）`);
           }
         }
@@ -992,7 +1083,20 @@ export class ArenaEngine {
 
     // 4. Direct shield strike or unit vs unit combat
     if (targetLane == null || !opp.front[targetLane]) {
+      const shBefore = opp.shields.length;
       this._breakShield(dIdx, pIdx);
+      this._recordAction('attack', {
+        actorIdx: pIdx,
+        atkLane: lane,
+        atkNameZh,
+        targetIdx: dIdx,
+        targetLane: null,
+        dmgToDef: 0,
+        dmgToAtk: 0,
+        shieldBroken: true,
+        directWin: shBefore === 0,
+        remainingShields: opp.shields.length
+      });
       return;
     }
 
@@ -1037,10 +1141,24 @@ export class ArenaEngine {
     if (defDied) this.destroyUnit(dIdx, targetLane);
     if (atkDied) this.destroyUnit(pIdx, lane);
 
+    let piercedShield = false;
     if (defDied && hasPierce && finalToDef > defHpBefore) {
+      piercedShield = true;
       this._addLog(`🔥 貫穿觸發！額外擊破 1 張護盾！`);
       this._breakShield(dIdx, pIdx);
     }
+
+    this._recordAction('attack', {
+      actorIdx: pIdx,
+      atkLane: lane,
+      atkNameZh,
+      targetIdx: dIdx,
+      targetLane,
+      dmgToDef: finalToDef,
+      dmgToAtk: defVal,
+      shieldBroken: piercedShield,
+      remainingShields: opp.shields.length
+    });
   }
 
   _breakShield(defIdx, atkIdx) {
@@ -1059,6 +1177,7 @@ export class ArenaEngine {
     this._addLog(`🛡️💥 ${def.name} 護盾被擊破（剩餘 ${def.shields.length}）`);
 
     if (c.trigger_zh) {
+      this._pushCutin('trigger', cid, `逆轉觸發：${c.trigger_zh}`);
       this._addLog(`⚡ 逆轉發動【${c.name_zh}】：${c.trigger_zh}`);
       if (cid === 'AS-A02') {
         const em = def.front.findIndex((u) => u === null);
@@ -1115,6 +1234,7 @@ export class ArenaEngine {
     const nextIdx = 1 - pIdx;
     if (nextIdx === this.firstPlayerIdx) this.turn += 1;
     this._startTurnPhase(nextIdx);
+    this._recordAction('end_turn', { actorIdx: pIdx, nextActivePlayer: nextIdx, turn: this.turn });
   }
 
   // ===== HEURISTIC AI (PORTED FROM tools/balance_sim.py) =====
@@ -1133,63 +1253,71 @@ export class ArenaEngine {
     return score;
   }
 
-  runAiMainPhase(pIdx) {
+  /**
+   * Executes ONE AI main-phase decision following the locked v2.3c heuristic priority.
+   * Returns `{ acted: true, action }` if an action was taken, or `{ acted: false }` when done.
+   */
+  stepAiMainPhase(pIdx) {
     const p = this.players[pIdx];
     const opp = this.players[1 - pIdx];
-    if (this.winner !== null || this.activePlayer !== pIdx) return;
+    if (this.winner !== null || this.activePlayer !== pIdx || this.phase !== 'main') {
+      return { acted: false };
+    }
 
     // 1. Field
     const fIdx = p.hand.findIndex((cid) => this.card(cid).type === 'field' && this.card(cid).cost <= p.energyReady && cid !== this.fieldCardId);
-    if (fIdx >= 0) this.playCardFromHand(pIdx, fIdx);
+    if (fIdx >= 0) {
+      const r = this.playCardFromHand(pIdx, fIdx);
+      if (r.ok) return { acted: true, action: this.lastAction };
+    }
 
     // 2. Spells
-    for (let guard = 0; guard < 5 && this.winner === null; guard++) {
-      const sIdx = p.hand.findIndex((cid) => {
-        const c = this.card(cid);
-        if (c.type !== 'spell' || c.cost > p.energyReady) return false;
-        if (cid === 'AS-A14') return opp.front.some((u) => u);
-        if (cid === 'AS-B13') return p.front.some((u) => u && u.faceDown);
-        if (cid === 'AS-B14') return opp.front.some((u) => u && !u.rested);
-        return true;
-      });
-      if (sIdx < 0) break;
-      this.playCardFromHand(pIdx, sIdx);
+    const sIdx = p.hand.findIndex((cid) => {
+      const c = this.card(cid);
+      if (c.type !== 'spell' || c.cost > p.energyReady) return false;
+      if (cid === 'AS-A14') return opp.front.some((u) => u);
+      if (cid === 'AS-B13') return p.front.some((u) => u && u.faceDown);
+      if (cid === 'AS-B14') return opp.front.some((u) => u && !u.rested);
+      return true;
+    });
+    if (sIdx >= 0) {
+      const r = this.playCardFromHand(pIdx, sIdx);
+      if (r.ok) return { acted: true, action: this.lastAction };
     }
 
     // 2.5 Free 0-Energy Ambush flip before Evolution
-    for (let lane = 0; lane < 3 && this.winner === null; lane++) {
+    for (let lane = 0; lane < 3; lane++) {
       if (p.front[lane]?.faceDown && p.front[lane].summonedTurn < this.turn) {
-        this.flipAmbushFree(pIdx, lane);
+        const r = this.flipAmbushFree(pIdx, lane);
+        if (r.ok) return { acted: true, action: this.lastAction };
       }
     }
 
     // 3. Evolve (Deck D flank Yang awareness + Deck C dual-chain)
-    for (let loop = 0; loop < 4 && this.winner === null; loop++) {
-      let best = null;
-      for (let lane = 0; lane < 3; lane++) {
-        if (!p.front[lane]) continue;
-        for (let hi = 0; hi < p.hand.length; hi++) {
-          const cid = p.hand[hi];
-          const evo = this.canEvolve(p, lane, cid);
-          if (!evo.ok || evo.cost > p.energyReady) continue;
-          const c = this.card(cid);
-          let sc = (c.level * 10) + (evo.isCross ? 4 : 0) + (c.atk || 0);
-          if (p.deckId === 'D' && c.element === 'yang') {
-            if (lane === 0 || lane === 2) sc += 18;
-            if ((lane === 0 || lane === 2) && p.front[1] && !p.front[1].faceDown && this.unitElement(p.front[1]) === 'neutral') sc += 14;
-          }
-          if (!best || sc > best.sc) best = { sc, lane, hi };
+    let bestEvo = null;
+    for (let lane = 0; lane < 3; lane++) {
+      if (!p.front[lane]) continue;
+      for (let hi = 0; hi < p.hand.length; hi++) {
+        const cid = p.hand[hi];
+        const evo = this.canEvolve(p, lane, cid);
+        if (!evo.ok || evo.cost > p.energyReady) continue;
+        const c = this.card(cid);
+        let sc = (c.level * 10) + (evo.isCross ? 4 : 0) + (c.atk || 0);
+        if (p.deckId === 'D' && c.element === 'yang') {
+          if (lane === 0 || lane === 2) sc += 18;
+          if ((lane === 0 || lane === 2) && p.front[1] && !p.front[1].faceDown && this.unitElement(p.front[1]) === 'neutral') sc += 14;
         }
+        if (!bestEvo || sc > bestEvo.sc) bestEvo = { sc, lane, hi };
       }
-      if (!best) break;
-      this.playCardFromHand(pIdx, best.hi, best.lane, false);
+    }
+    if (bestEvo) {
+      const r = this.playCardFromHand(pIdx, bestEvo.hi, bestEvo.lane, false);
+      if (r.ok) return { acted: true, action: this.lastAction };
     }
 
     // 4. Summon units on-curve
-    for (let loop = 0; loop < 3 && this.winner === null; loop++) {
-      const empties = [0, 1, 2].filter((i) => !p.front[i]);
-      if (!empties.length) break;
-
+    const empties = [0, 1, 2].filter((i) => !p.front[i]);
+    if (empties.length) {
       const ambIdx = p.hand.findIndex((cid) => {
         const c = this.card(cid);
         return c.type === 'unit' && c.level === 1 && (c.keywords || []).includes('潛伏效應');
@@ -1197,33 +1325,34 @@ export class ArenaEngine {
       if (ambIdx >= 0 && p.energyReady >= 1 && (p.deckId === 'B' || p.deckId === 'D' || p.energyReady === 1)) {
         const ac = this.card(p.hand[ambIdx]);
         const lane = (ac.element === 'neutral' && empties.includes(1)) ? 1 : empties[0];
-        this.playCardFromHand(pIdx, ambIdx, lane, true);
-        continue;
+        const r = this.playCardFromHand(pIdx, ambIdx, lane, true);
+        if (r.ok) return { acted: true, action: this.lastAction };
       }
 
       const playables = p.hand
         .map((cid, hi) => ({ hi, c: this.card(cid) }))
         .filter((x) => x.c.type === 'unit' && x.c.cost <= p.energyReady)
         .sort((a, b) => (b.c.cost - a.c.cost) || ((b.c.atk + b.c.hp) - (a.c.atk + a.c.hp)));
-      if (!playables.length) break;
-
-      const pick = playables[0];
-      let bestLane = empties[0];
-      let bestSc = -999;
-      for (const lane of empties) {
-        p.front[lane] = { uid: 'tmp', cardId: pick.c.id, faceDown: false, rested: false, summonedTurn: this.turn, flippedTurn: -1, damage: 0, injectedEnergy: 0, tempAtkBonus: 0, evolved: false, underCards: [] };
-        const sc = this._scoreFormation(p);
-        p.front[lane] = null;
-        if (sc > bestSc) { bestSc = sc; bestLane = lane; }
+      if (playables.length) {
+        const pick = playables[0];
+        let bestLane = empties[0];
+        let bestSc = -999;
+        for (const lane of empties) {
+          p.front[lane] = { uid: 'tmp', cardId: pick.c.id, faceDown: false, rested: false, summonedTurn: this.turn, flippedTurn: -1, damage: 0, injectedEnergy: 0, tempAtkBonus: 0, evolved: false, underCards: [] };
+          const sc = this._scoreFormation(p);
+          p.front[lane] = null;
+          if (sc > bestSc) { bestSc = sc; bestLane = lane; }
+        }
+        const r = this.playCardFromHand(pIdx, pick.hi, bestLane, false);
+        if (r.ok) return { acted: true, action: this.lastAction };
       }
-      this.playCardFromHand(pIdx, pick.hi, bestLane, false);
     }
 
     // 5. Set Traps
-    for (let guard = 0; guard < 2; guard++) {
-      const tIdx = p.hand.findIndex((cid) => this.card(cid).type === 'trap');
-      if (tIdx < 0 || !p.back.some((b) => b === null)) break;
-      this.playCardFromHand(pIdx, tIdx);
+    const tIdx = p.hand.findIndex((cid) => this.card(cid).type === 'trap');
+    if (tIdx >= 0 && p.back.some((b) => b === null)) {
+      const r = this.playCardFromHand(pIdx, tIdx);
+      if (r.ok) return { acted: true, action: this.lastAction };
     }
 
     // 6. Optimize formation via free Swap
@@ -1237,27 +1366,44 @@ export class ArenaEngine {
         [p.front[a], p.front[b]] = [p.front[b], p.front[a]];
         if (sc > bestSc) { bestSc = sc; bestPair = [a, b]; }
       }
-      if (bestPair) this.swapLanes(pIdx, bestPair[0], bestPair[1]);
+      if (bestPair) {
+        const r = this.swapLanes(pIdx, bestPair[0], bestPair[1]);
+        if (r.ok) return { acted: true, action: this.lastAction };
+      }
     }
 
     // 7. Overdrive
     if (p.syncPoints >= 4 && p.overdriveUsedTurn !== this.turn) {
       const atkers = [0, 1, 2].filter((l) => this.canUnitAttack(pIdx, l));
       const dmgLane = [0, 1, 2].find((l) => p.front[l] && p.front[l].damage >= 2);
-      if (atkers.length >= 2) this.activateOverdrive(pIdx, 2);
-      else if (dmgLane != null) this.activateOverdrive(pIdx, 3, dmgLane);
-      else if (p.hand.length <= 2) this.activateOverdrive(pIdx, 1);
+      if (atkers.length >= 2) {
+        const r = this.activateOverdrive(pIdx, 2);
+        if (r.ok) return { acted: true, action: this.lastAction };
+      } else if (dmgLane != null) {
+        const r = this.activateOverdrive(pIdx, 3, dmgLane);
+        if (r.ok) return { acted: true, action: this.lastAction };
+      } else if (p.hand.length <= 2) {
+        const r = this.activateOverdrive(pIdx, 1);
+        if (r.ok) return { acted: true, action: this.lastAction };
+      }
     }
 
-    // 8. Inject leftover energy under attackers
+    // 8. Inject leftover energy under attackers (1 unit per step)
     if (!(this.turn === 1 && pIdx === this.firstPlayerIdx) && p.energyReady > 0) {
-      const atkers = [0, 1, 2].filter((l) => this.canUnitAttack(pIdx, l));
-      atkers.sort((a, b) => this.effectiveAtk(p, b) - this.effectiveAtk(p, a));
-      for (const lane of atkers) {
-        while (p.energyReady > 0 && p.front[lane].injectedEnergy < 3) {
-          this.injectEnergy(pIdx, lane);
-        }
+      const atkers = [0, 1, 2].filter((l) => this.canUnitAttack(pIdx, l) && p.front[l].injectedEnergy < 3);
+      if (atkers.length) {
+        atkers.sort((a, b) => this.effectiveAtk(p, b) - this.effectiveAtk(p, a));
+        const r = this.injectEnergy(pIdx, atkers[0]);
+        if (r.ok) return { acted: true, action: this.lastAction };
       }
+    }
+
+    return { acted: false };
+  }
+
+  runAiMainPhase(pIdx) {
+    for (let guard = 0; guard < 24; guard++) {
+      if (!this.stepAiMainPhase(pIdx).acted) break;
     }
   }
 

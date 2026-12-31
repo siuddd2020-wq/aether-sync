@@ -15,7 +15,9 @@
         <span class="badge-pill">v2.3c Locked</span>
         <span id="mode-badge" style="font-size:0.72rem;color:var(--muted)">Solo vs AI</span>
       </div>
-      <div style="display:flex;gap:5px;flex-wrap:wrap">
+      <div class="topbar-actions">
+        <button class="btn" id="btn-speed" title="切換動畫播放速度">⚡ 1x</button>
+        <button class="btn" id="btn-sfx" title="切換音效開關">🔊 音效</button>
         <button class="btn danger" id="btn-end-room" style="display:none">🏳️ 投降 / 結束房間</button>
         <button class="btn" id="btn-toggle-log">📜 Log</button>
         <button class="btn" id="btn-open-lobby">🎮 New Match</button>
@@ -27,14 +29,13 @@
     <section class="player-bar" id="opp-bar">
       <div class="stat-chips">
         <strong id="opp-name">對手</strong>
-        <span class="chip">🛡️ 護盾 <strong id="opp-shields">5</strong></span>
+        <span class="chip shield-zone" id="opp-shield-zone">🛡️ 護盾 <strong id="opp-shields">5</strong></span>
         <span class="chip">💎 能量 <strong id="opp-energy">0/0</strong></span>
         <span class="chip">⚡ 共鳴 <strong id="opp-sync">0</strong>/6</span>
         <span class="chip">🃏 手牌 <strong id="opp-hand-cnt">5</strong>｜牌庫 <strong id="opp-deck-cnt">30</strong></span>
       </div>
       <div class="stat-chips">
-        <span class="chip form-badge" id="opp-form" style="display:none"></span>
-        <button class="btn danger" id="btn-attack-shield" style="display:none">⚔️ 直擊對手護盾</button>
+        <button class="btn danger shield-strike-btn" id="btn-attack-shield" style="display:none">⚔ 直擊護盾</button>
       </div>
     </section>
 
@@ -44,33 +45,34 @@
       <section class="side-zone">
         <div class="back-row">
           <div class="trap-slots" id="opp-traps"></div>
-          <span style="font-size:0.7rem;color:var(--muted)">對手後排戰術格（面朝下隱藏）</span>
+          <div class="formation-banner" id="opp-form" style="display:none"></div>
         </div>
         <div class="lanes-wrap" id="opp-lanes"></div>
       </section>
 
       <!-- CENTER DIVIDER & ACTION BAR -->
-      <section class="center-divider">
-        <div class="stat-chips">
+      <section class="center-divider" id="center-divider">
+        <div class="stat-chips center-info">
           <strong id="turn-label" style="color:var(--gold)">第 1 回合</strong>
           <span class="chip" id="field-chip">🌌 領域：無</span>
-          <span id="hint-label" style="color:var(--cyan);font-size:0.72rem">點選下方手牌召喚，或點選己方戰靈操作</span>
+          <span id="hint-label" class="hint-text">點選下方手牌召喚，或點選己方戰靈操作</span>
+          <span id="online-turn-lock" class="turn-lock-banner" style="display:none">⏳ 等待對手行動中...</span>
         </div>
-        <div class="stat-chips">
-          <button class="btn" id="btn-swap">⇄ 戰術換陣</button>
-          <button class="btn yin" id="btn-overdrive">⚡ 裂界超頻 (4)</button>
-          <button class="btn primary" id="btn-end-turn">結束回合 ▶</button>
+        <div class="stat-chips center-actions">
+          <button class="btn cyan" id="btn-swap">⇄ 戰術換陣</button>
+          <button class="btn overdrive-locked" id="btn-overdrive">🔒 超頻 (0/4)</button>
+          <button class="btn end-turn-btn" id="btn-end-turn">結束回合 ▶</button>
         </div>
       </section>
 
       <!-- BOTTOM = YOU -->
       <section class="side-zone">
+        <div class="formation-banner" id="my-form" style="display:none"></div>
         <div class="lanes-wrap" id="my-lanes"></div>
         <div class="back-row">
           <div class="trap-slots" id="my-traps"></div>
-          <div class="stat-chips">
-            <span class="chip form-badge" id="my-form" style="display:none"></span>
-            <button class="btn" id="btn-cancel-select" style="display:none">✕ 取消選擇</button>
+          <div class="stat-chips" id="context-action-bar">
+            <button class="btn" id="btn-cancel-select" style="display:none">✖ 取消</button>
           </div>
         </div>
       </section>
@@ -80,15 +82,18 @@
     <section class="player-bar" id="my-bar">
       <div class="stat-chips">
         <strong id="my-name">你</strong>
-        <span class="chip">🛡️ 護盾 <strong id="my-shields">5</strong></span>
+        <span class="chip shield-zone" id="my-shield-zone">🛡️ 護盾 <strong id="my-shields">5</strong></span>
         <span class="chip">💎 能量 <strong id="my-energy">0/0</strong></span>
         <span class="chip">⚡ 共鳴 <strong id="my-sync">0</strong>/6</span>
         <span class="chip">🃏 牌庫 <strong id="my-deck-cnt">30</strong>｜棄牌 <strong id="my-disc-cnt">0</strong></span>
       </div>
-      <div class="stat-chips" id="selected-hand-actions" style="display:none">
-        <button class="btn primary" id="btn-act-summon">正面打出</button>
-        <button class="btn yin" id="btn-act-ambush" style="display:none">🌑 潛伏召喚 (1費)</button>
+      <div class="stat-chips context-bar" id="selected-hand-actions" style="display:none">
+        <button class="btn primary" id="btn-act-summon">✨ 召喚</button>
+        <button class="btn yin" id="btn-act-ambush" style="display:none">👁️ 潛伏 (1費)</button>
+        <button class="btn gold" id="btn-act-unit-1" style="display:none"></button>
+        <button class="btn cyan" id="btn-act-unit-2" style="display:none"></button>
         <button class="btn" id="btn-act-inspect">🔍 詳情</button>
+        <button class="btn" id="btn-act-cancel">✖ 取消</button>
       </div>
     </section>
 
@@ -197,6 +202,34 @@
 
   <!-- Coin Flip Start Banner -->
   <div class="coin-banner" id="coin-banner"></div>
+
+  <!-- Top-Center Action Toast (Play / Set / Flip / Swap) -->
+  <div class="action-toast" id="action-toast"></div>
+
+  <!-- Turn Change Transition Banner (600ms) -->
+  <div class="turn-banner" id="turn-banner"></div>
+
+  <!-- Defense / Trap / Guard / Trigger Cut-in Banner (~900ms) -->
+  <div class="cutin-banner" id="cutin-banner">
+    <img id="cutin-img" src="" alt="" />
+    <div class="cutin-body">
+      <div class="cutin-tag" id="cutin-tag">⚡ 觸發</div>
+      <div class="cutin-name" id="cutin-name"></div>
+      <div class="cutin-summary" id="cutin-summary"></div>
+    </div>
+  </div>
+
+  <!-- Hover / Tap-Hold Zoomed Card Preview Tooltip -->
+  <div class="card-preview-tooltip" id="card-preview-tooltip">
+    <img id="prev-img" src="" alt="" />
+    <div class="prev-head">
+      <strong id="prev-name"></strong>
+      <span id="prev-cost"></span>
+    </div>
+    <div class="prev-stats" id="prev-stats"></div>
+    <div class="prev-effect" id="prev-effect"></div>
+    <div class="prev-trigger" id="prev-trigger" style="display:none"></div>
+  </div>
 
   <!-- Card Inspector Modal -->
   <div class="overlay" id="inspect-overlay">

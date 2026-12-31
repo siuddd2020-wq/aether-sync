@@ -62,9 +62,9 @@ def main() -> None:
 
     mb = total_bytes / (1024 * 1024)
     print(f"Built {DIST.relative_to(ROOT)}/ successfully: {total_files} files ({mb:.2f} MB).")
-    for check in ("index.html", "web/index.html", "web/arena.html", "tools/print_cards.html", "data/cards.json", "_headers"):
+    for check in ("index.html", "web/index.html", "web/arena.html", "web/js/arena-sfx.js", "tools/print_cards.html", "data/cards.json", "_headers"):
         assert (DIST / check).exists(), f"Missing {check} in dist_pages!"
-    print("Verified dist_pages/ contains index.html, web/arena.html, web/index.html, tools/print_cards.html, data/cards.json, _headers, and all assets.")
+    print("Verified dist_pages/ contains index.html, web/arena.html, web/js/arena-sfx.js, web/index.html, tools/print_cards.html, data/cards.json, _headers, and all assets.")
 
 
 if __name__ == "__main__":
